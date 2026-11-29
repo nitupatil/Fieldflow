@@ -299,22 +299,100 @@
     }).filter(x=>Math.abs(x.openingDue)+Math.abs(x.periodSales)+Math.abs(x.periodPayments)+Math.abs(x.closingDue)>0.001);
     return {summary,rows:period,selectedCustomer:customerId==="all"?null:customers.find(c=>c.id===customerId)||null};
   }
+
+  function customerLedgerEntries(customerId){
+    const convertedOrderIds=new Set(orders.filter(o=>o.status==="Converted").map(o=>o.id));
+    const rows=[];
+    orders.filter(o=>o.business_id===customerId&&o.status!=="Cancelled"&&o.status!=="Converted").forEach(o=>{
+      const amount=Number(o.total??Number(o.quantity||0)*Number(o.unit_price||0));
+      rows.push({date:reportDay(o.order_date),sortAt:String(o.order_date)+"T00:00:00",kind:"debit",particular:"Water jar purchase order",reference:"PO · "+String(o.id).slice(0,8).toUpperCase(),debit:amount,credit:0});
+    });
+    sales.filter(s=>s.business_id===customerId&&s.status!=="Cancelled").forEach(s=>{
+      rows.push({date:reportDay(s.sale_date),sortAt:String(s.sale_date)+"T00:00:00",kind:"debit",particular:"POS sale",reference:s.bill_number||"Sales bill",debit:Number(s.total||0),credit:0});
+    });
+    waterCollections.filter(p=>p.business_id===customerId&&!convertedOrderIds.has(p.order_id)).forEach(p=>{
+      rows.push({date:reportDay(p.collected_at),sortAt:String(p.collected_at),kind:"credit",particular:"PO payment · "+String(p.method||"Cash"),reference:p.reference||("PO · "+String(p.order_id||"").slice(0,8).toUpperCase()),debit:0,credit:Number(p.amount||0)});
+    });
+    posPayments.forEach(p=>{
+      const sale=saleById(p.sale_id);
+      if(sale&&sale.business_id===customerId)rows.push({date:reportDay(p.paid_at),sortAt:String(p.paid_at),kind:"credit",particular:"POS payment · "+String(p.method||"Cash"),reference:p.reference||sale.bill_number||"POS payment",debit:0,credit:Number(p.amount||0)});
+    });
+    return rows.sort((a,b)=>{
+      const byDate=a.sortAt.localeCompare(b.sortAt);
+      if(byDate)return byDate;
+      return (a.kind==="debit"?0:1)-(b.kind==="debit"?0:1);
+    });
+  }
+  function ledgerBalanceText(value){
+    const n=Number(value||0);
+    return money(Math.abs(n))+(n>=0?" Dr":" Cr");
+  }
+  function customerLedgerPeriodData(customerId,from,to){
+    const all=customerLedgerEntries(customerId);
+    const opening=all.filter(x=>x.date<from).reduce((n,x)=>n+x.debit-x.credit,0);
+    let balance=opening;
+    const entries=all.filter(x=>x.date>=from&&x.date<=to).map(x=>{
+      balance+=x.debit-x.credit;
+      return {...x,balance};
+    });
+    return {opening,entries,totalDebit:entries.reduce((n,x)=>n+x.debit,0),totalCredit:entries.reduce((n,x)=>n+x.credit,0),closing:balance};
+  }
+  function showCustomerLedger(customerId,from="",to=today()){
+    const c=customerById(customerId);if(!c)return;
+    const all=customerLedgerEntries(customerId),past=all.filter(x=>x.date<=today());
+    const start=from||(past.length?past[0].date:monthStart()),end=to||today();
+    if(start>end){notify("Choose a valid ledger date range.",true);return;}
+    const data=customerLedgerPeriodData(customerId,start,end);
+    const openingDebit=data.opening>0?money(data.opening):"—",openingCredit=data.opening<0?money(Math.abs(data.opening)):"—";
+    const openingRow='<tr class="ledger-opening"><td>'+dateText(start)+'</td><td><strong>Opening balance</strong></td><td class="num">'+openingDebit+'</td><td class="num">'+openingCredit+'</td><td class="num"><strong>'+ledgerBalanceText(data.opening)+'</strong></td></tr>';
+    const rows=data.entries.map(x=>'<tr><td>'+dateText(x.date)+'</td><td><strong>'+esc(x.particular)+'</strong><small>'+esc(x.reference||"")+'</small></td><td class="num">'+(x.debit?money(x.debit):"—")+'</td><td class="num">'+(x.credit?money(x.credit):"—")+'</td><td class="num"><strong>'+ledgerBalanceText(x.balance)+'</strong></td></tr>').join("");
+    const closingLabel=data.closing>0?"Receivable from customer":data.closing<0?"Customer advance":"Settled";
+    openModal("Customer ledger · "+esc(c.name),'<div class="ledger-customer-head"><div><strong>'+esc(c.name)+'</strong><small>'+esc(c.phone||"No mobile")+' · '+esc(c.address||c.city||"")+'</small></div><span class="status-pill">'+(data.closing>0?"Due":data.closing<0?"Advance":"Settled")+'</span></div><div class="ledger-toolbar"><label>From<input id="customerLedgerFrom" type="date" value="'+esc(start)+'"></label><label>To<input id="customerLedgerTo" type="date" value="'+esc(end)+'"></label><button class="primary" data-action="filter-customer-ledger" data-id="'+customerId+'">Apply</button></div><div class="ledger-summary"><article><small>Opening balance</small><strong>'+ledgerBalanceText(data.opening)+'</strong></article><article><small>Sales / PO billed</small><strong>'+money(data.totalDebit)+'</strong></article><article><small>Payments received</small><strong>'+money(data.totalCredit)+'</strong></article><article><small>'+closingLabel+'</small><strong>'+ledgerBalanceText(data.closing)+'</strong></article></div><div class="table-wrap ledger-table-wrap"><table class="ledger-table"><thead><tr><th>Date</th><th>Particulars</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th></tr></thead><tbody>'+openingRow+(rows||'<tr><td colspan="5" class="ledger-empty">No transactions in this date range.</td></tr>')+'<tr class="ledger-total"><td colspan="2"><strong>Period totals</strong></td><td class="num"><strong>'+money(data.totalDebit)+'</strong></td><td class="num"><strong>'+money(data.totalCredit)+'</strong></td><td class="num"><strong>'+ledgerBalanceText(data.closing)+'</strong></td></tr></tbody></table></div><div class="modal-actions ledger-actions"><button class="outline-button" data-close>Close</button><button class="primary" data-action="print-customer-ledger" data-id="'+customerId+'">Print customer ledger</button></div>');
+  }
+  function printCustomerLedger(customerId,from,to){
+    const c=customerById(customerId);if(!c)return;
+    const data=customerLedgerPeriodData(customerId,from,to);
+    const openingDebit=data.opening>0?money(data.opening):"—",openingCredit=data.opening<0?money(Math.abs(data.opening)):"—";
+    const rows=data.entries.map(x=>'<tr><td>'+dateText(x.date)+'</td><td><strong>'+esc(x.particular)+'</strong><small>'+esc(x.reference||"")+'</small></td><td class="num">'+(x.debit?money(x.debit):"—")+'</td><td class="num">'+(x.credit?money(x.credit):"—")+'</td><td class="num">'+ledgerBalanceText(x.balance)+'</td></tr>').join("");
+    const closingLabel=data.closing>0?"Amount receivable":data.closing<0?"Advance held":"Account settled";
+    const page='<!doctype html><html><head><meta charset="utf-8"><title>Aquanic · '+esc(c.name)+' ledger</title><style>@page{size:A4 portrait;margin:12mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#20202a;margin:0;font-size:10px}.brand{font-size:13px;font-weight:900;letter-spacing:2px;color:#5f259f;margin-bottom:8px}.heading{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;border-bottom:2px solid #5f259f;padding-bottom:12px}.heading h1{font-size:21px;margin:0 0 5px}.muted{color:#737184;font-size:9px;line-height:1.5}.period{margin:13px 0 16px;color:#737184}.summary{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0 20px}.metric{border:1px solid #e4e1e9;border-radius:7px;padding:9px}.metric span{display:block;color:#737184;font-size:8px;margin-bottom:6px}.metric strong{font-size:12px}table{width:100%;border-collapse:collapse}th{background:#f2eff6;text-align:left;color:#625b70;font-size:8px}th,td{padding:8px 7px;border-bottom:1px solid #e8e5ec;vertical-align:top}td small{display:block;color:#7e7988;margin-top:3px;font-size:8px}.num{text-align:right;white-space:nowrap}.opening,.total{background:#faf8fc;font-weight:700}.footer{margin-top:25px;padding-top:9px;border-top:1px solid #e6e3eb;color:#888392;font-size:8px}@media print{tr{break-inside:avoid}}</style></head><body><div class="brand">AQUANIC OFFICE</div><div class="heading"><div><h1>Customer Ledger</h1><strong>'+esc(c.name)+'</strong><div class="muted">'+esc(c.phone||"")+' · '+esc(c.contact_person||"")+'<br>'+esc(c.address||c.city||"")+'</div></div><div class="muted">Statement period<br><strong>'+dateText(from)+' – '+dateText(to)+'</strong><br>Printed '+dateText(today())+'</div></div><div class="summary"><div class="metric"><span>Opening balance</span><strong>'+ledgerBalanceText(data.opening)+'</strong></div><div class="metric"><span>Sales / PO billed</span><strong>'+money(data.totalDebit)+'</strong></div><div class="metric"><span>Payments received</span><strong>'+money(data.totalCredit)+'</strong></div><div class="metric"><span>'+closingLabel+'</span><strong>'+ledgerBalanceText(data.closing)+'</strong></div></div><table><thead><tr><th>Date</th><th>Particulars</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th></tr></thead><tbody><tr class="opening"><td>'+dateText(from)+'</td><td>Opening balance</td><td class="num">'+openingDebit+'</td><td class="num">'+openingCredit+'</td><td class="num">'+ledgerBalanceText(data.opening)+'</td></tr>'+rows+'<tr class="total"><td colspan="2">Period totals</td><td class="num">'+money(data.totalDebit)+'</td><td class="num">'+money(data.totalCredit)+'</td><td class="num">'+ledgerBalanceText(data.closing)+'</td></tr></tbody></table><div class="footer">Aquanic · Freshness in Every Drop · Debit represents billed sales / purchase orders; credit represents payments received.</div></body></html>';
+    openPrintWindow(page);
+  }
+
+
   function openPrintWindow(content){
-    const w=window.open("","_blank","width=900,height=760");
-    if(!w){notify("Allow pop-ups for this site to print.",true);return;}
+    const w=window.open("","_blank","popup=yes,width=520,height=860");
+    if(!w){notify("Allow pop-ups for this site to open the print preview.",true);return;}
     w.document.open();w.document.write(content);w.document.close();
-    setTimeout(()=>{try{w.focus();w.print();}catch(e){notify("The print window could not be opened.",true);}},350);
+    setTimeout(()=>{
+      try{
+        if(w.closed)return;
+        if(!w.document.querySelector(".preview-actions,.universal-print-actions")){
+          const style=w.document.createElement("style");
+          style.textContent=".universal-print-actions{position:sticky;top:0;z-index:999;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 14px;background:#fff;border-bottom:1px solid #e5e2eb;font:12px Arial,sans-serif}.universal-print-actions button{border:0;border-radius:7px;padding:9px 13px;background:#5f259f;color:#fff;font-weight:700;margin-left:6px}.universal-print-actions button.secondary{background:#eeeaf2;color:#44394f}@media print{.universal-print-actions{display:none!important}}";
+          w.document.head.appendChild(style);
+          const bar=w.document.createElement("div");bar.className="universal-print-actions";
+          const label=w.document.createElement("strong");label.textContent="Aquanic · Print preview";
+          const actions=w.document.createElement("span");
+          const close=w.document.createElement("button");close.className="secondary";close.textContent="Close";close.addEventListener("click",()=>w.close());
+          const print=w.document.createElement("button");print.textContent="Print";print.addEventListener("click",()=>w.print());
+          actions.append(close,print);bar.append(label,actions);w.document.body.insertBefore(bar,w.document.body.firstChild);
+        }
+        w.focus();w.print();
+      }catch(e){try{w.focus();}catch(ignore){}}
+    },650);
   }
   function printReceipt(id,width=80){
     const s=saleById(id);if(!s)return;
     const c=customerById(s.business_id),items=saleItems.filter(x=>x.sale_id===id),payments=posPayments.filter(x=>x.sale_id===id).sort((a,b)=>String(a.paid_at).localeCompare(String(b.paid_at)));
-    const paper=width===58?58:80,contentWidth=paper===58?"48mm":"70mm",due=Math.max(0,Number(s.total||0)-Number(s.paid_amount||0));
-    const itemRows=items.map(x=>'<tr><td colspan="2" class="item-name">'+esc(x.description)+'</td></tr><tr><td>'+Number(x.quantity)+' × '+money(x.unit_price)+'</td><td class="right">'+money(x.line_total)+'</td></tr>').join("");
+    const paper=width===58?58:80,contentWidth=paper+"mm",due=Math.max(0,Number(s.total||0)-Number(s.paid_amount||0));
+    const itemRows=items.map(x=>'<tr><td class="item-name">'+esc(x.description)+'</td></tr><tr class="item-detail"><td><span>'+Number(x.quantity)+' × '+money(x.unit_price)+'</span><strong>'+money(x.line_total)+'</strong></td></tr>').join("");
     const paymentRows=payments.map(p=>'<div class="row"><span>'+dateText(p.paid_at)+' · '+esc(p.method||"Cash")+'</span><b>'+money(p.amount)+'</b></div>').join("");
-    const page='<!doctype html><html><head><meta charset="utf-8"><title>'+esc(s.bill_number||"Aquanic receipt")+'</title><style>@page{size:'+paper+'mm auto;margin:2mm}*{box-sizing:border-box}html,body{margin:0;padding:0;width:'+contentWidth+';font-family:Arial,sans-serif;color:#111;background:#fff;font-size:10px}.receipt{width:100%;padding:1mm 0}.center{text-align:center}.brand{font-size:19px;font-weight:900;letter-spacing:2px}.muted{color:#555;font-size:9px}.rule{border:0;border-top:1px dashed #333;margin:8px 0}.row{display:flex;justify-content:space-between;gap:8px;margin:4px 0}.right{text-align:right;white-space:nowrap}table{width:100%;border-collapse:collapse}td{padding:3px 0;vertical-align:top}.item-name{font-weight:700;padding-top:7px}.total{font-size:13px;font-weight:900}.thanks{font-weight:700;margin-top:13px;font-size:11px}.small{font-size:8px;line-height:1.5}</style></head><body><main class="receipt"><div class="center"><div class="brand">AQUANIC</div><div class="muted">Freshness in Every Drop</div><div class="muted">SALES RECEIPT</div></div><hr class="rule"><div class="row"><span>Bill</span><b>'+esc(s.bill_number||"—")+'</b></div><div class="row"><span>Date</span><b>'+dateText(s.sale_date)+'</b></div><div class="row"><span>Customer</span><b>'+esc(c?.name||"Walk-in customer")+'</b></div>'+(c?.phone?'<div class="row"><span>Mobile</span><b>'+esc(c.phone)+'</b></div>':'')+'<hr class="rule"><table>'+itemRows+'</table><hr class="rule"><div class="row"><span>Subtotal</span><b>'+money(s.subtotal)+'</b></div><div class="row"><span>Tax</span><b>'+money(s.tax_total)+'</b></div><div class="row total"><span>Total</span><span>'+money(s.total)+'</span></div><hr class="rule"><div class="row"><span>Paid</span><b>'+money(s.paid_amount)+'</b></div><div class="row"><span>Balance due</span><b>'+money(due)+'</b></div>'+(paymentRows?'<hr class="rule"><b>PAYMENT DETAILS</b>'+paymentRows:'')+'<hr class="rule"><div class="center thanks">Thank you for choosing Aquanic!</div><div class="center muted">Have a refreshing day.</div><hr class="rule"><div class="center small">Computer-generated receipt · Please retain for your records</div></main></body></html>';
+    const page='<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(s.bill_number||"Aquanic receipt")+'</title><style>@page{size:'+paper+'mm auto;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0;width:100%;font-family:Arial,"Noto Sans",sans-serif;color:#111;background:#f1f2f5;font-size:11px;line-height:1.4}.preview-actions{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;background:#fff;border-bottom:1px solid #ddd;font:12px Arial,sans-serif}.preview-actions button{border:0;border-radius:7px;background:#5f259f;color:#fff;padding:9px 13px;font-weight:700}.preview-actions button.secondary{background:#eeeaf2;color:#44394f}.paper{width:'+contentWidth+';max-width:calc(100vw - 20px);margin:16px auto;background:#fff;box-shadow:0 3px 18px #0002}.receipt{width:100%;padding:4mm 3.5mm;margin:0 auto}.center{text-align:center}.brand{font-size:20px;font-weight:900;letter-spacing:2px;line-height:1.15}.muted{color:#555;font-size:10px}.receipt-title{font-size:10px;letter-spacing:1px;margin-top:2px}.rule{border:0;border-top:1px dashed #333;margin:9px 0}.row{display:flex;justify-content:space-between;gap:8px;margin:5px 0;align-items:flex-start}.row span{min-width:0}.row b{max-width:62%;text-align:right;overflow-wrap:anywhere}.item-name{font-weight:700;padding-top:7px;overflow-wrap:anywhere}.item-detail td{display:flex;justify-content:space-between;gap:8px;padding:2px 0 5px}.item-detail span{color:#333}.item-detail strong{white-space:nowrap}.total{font-size:14px;font-weight:900}.thanks{font-weight:700;margin-top:13px;font-size:12px}.small{font-size:8px;line-height:1.5}.receipt table{width:100%;border-collapse:collapse}.receipt td{padding:2px 0;vertical-align:top}.preview-note{font-size:9px;color:#777;text-align:center;margin:5px auto 20px}@media print{@page{size:'+paper+'mm auto;margin:0}html,body{width:'+contentWidth+';margin:0!important;padding:0!important;background:#fff!important}.preview-actions,.preview-note{display:none!important}.paper{width:'+contentWidth+';max-width:none;margin:0;box-shadow:none}.receipt{width:'+contentWidth+';padding:3mm 3mm}.receipt tr{break-inside:avoid}}</style></head><body><div class="preview-actions"><strong>Aquanic · '+paper+'mm receipt</strong><span><button class="secondary" onclick="window.close()">Close</button> <button onclick="window.print()">Print receipt</button></span></div><div class="paper"><main class="receipt"><div class="center"><div class="brand">AQUANIC</div><div class="muted">Freshness in Every Drop</div><div class="muted receipt-title">SALES RECEIPT</div></div><hr class="rule"><div class="row"><span>Bill</span><b>'+esc(s.bill_number||"—")+'</b></div><div class="row"><span>Date</span><b>'+dateText(s.sale_date)+'</b></div><div class="row"><span>Customer</span><b>'+esc(c?.name||"Walk-in customer")+'</b></div>'+(c?.phone?'<div class="row"><span>Mobile</span><b>'+esc(c.phone)+'</b></div>':'')+'<hr class="rule"><table>'+itemRows+'</table><hr class="rule"><div class="row"><span>Subtotal</span><b>'+money(s.subtotal)+'</b></div><div class="row"><span>Tax</span><b>'+money(s.tax_total)+'</b></div><div class="row total"><span>Total</span><span>'+money(s.total)+'</span></div><hr class="rule"><div class="row"><span>Paid</span><b>'+money(s.paid_amount)+'</b></div><div class="row"><span>Balance due</span><b>'+money(due)+'</b></div>'+(paymentRows?'<hr class="rule"><strong>PAYMENT DETAILS</strong>'+paymentRows:'')+'<hr class="rule"><div class="center thanks">Thank you for choosing Aquanic!</div><div class="center muted">Have a refreshing day.</div><hr class="rule"><div class="center small">Computer-generated receipt · Please retain for your records</div></main></div><div class="preview-note">For thermal printing, choose the matching 58mm or 80mm roll in printer settings.</div></body></html>';
     openPrintWindow(page);
   }
-  function printReceivablesReport(){
+
+    function printReceivablesReport(){
     const from=reportFrom,to=reportTo,customerId=reportCustomer||"all",data=customerStatementData(from,to,customerId);
     const totalSales=data.summary.reduce((n,x)=>n+x.periodSales,0),totalPayments=data.summary.reduce((n,x)=>n+x.periodPayments,0),totalDue=data.summary.reduce((n,x)=>n+Math.max(0,x.closingDue),0);
     const summaryRows=data.summary.map(x=>'<tr><td>'+esc(x.name)+'</td><td class="num">'+money(x.openingDue)+'</td><td class="num">'+money(x.periodSales)+'</td><td class="num">'+money(x.periodPayments)+'</td><td class="num">'+money(x.closingDue)+'</td></tr>').join("");
@@ -476,12 +554,15 @@
     if(currentUser?.email?.toLowerCase()!==MASTER_EMAIL){notify("Only the master administrator can add staff.",true);return;}
     openModal("Add team member",'<form id="staffForm" class="form-grid"><label class="wide">Full name<input name="name" required minlength="2"></label><label class="wide">Login email<input name="email" type="email" required></label><label class="wide">Temporary PIN / password<input name="temporaryPin" type="password" minlength="6" required><small>They must change this on first sign-in.</small></label><div class="wide modal-actions"><button type="button" class="outline-button" data-close>Cancel</button><button class="primary">Create staff profile</button></div></form>');
   }
+
   function showCustomer(id){
     const c=customerById(id);if(!c)return;
     const po=orders.filter(x=>x.business_id===id),sale=sales.filter(x=>x.business_id===id);
-    openModal(c.name,'<div class="list-stack"><div class="record-card"><div class="record-main"><div class="record-title">Contact</div><div class="record-meta">'+esc(c.phone||"No mobile")+' · '+esc(c.contact_person||"")+'</div></div>'+creatorTag(c.created_by)+'</div><div class="record-card"><div class="record-main"><div class="record-title">Location</div><div class="record-meta">'+esc(c.address||"Not added")+' · '+esc(c.city||"")+'</div></div></div><div class="record-card"><div class="record-main"><div class="record-title">Purchase orders</div><div class="record-meta">'+po.length+' recorded</div></div><strong class="record-amount">'+money(po.reduce((n,x)=>n+Number(x.total||0),0))+'</strong></div><div class="record-card"><div class="record-main"><div class="record-title">Sales bills</div><div class="record-meta">'+sale.length+' recorded</div></div><strong class="record-amount">'+money(sale.reduce((n,x)=>n+Number(x.total||0),0))+'</strong></div></div><div class="modal-actions" style="margin-top:15px"><button class="outline-button" data-close>Close</button><button class="primary" data-action="customer-po" data-id="'+id+'">Create PO</button></div>');
+    const ledgerRows=customerLedgerEntries(id),balance=ledgerRows.reduce((n,x)=>n+x.debit-x.credit,0);
+    openModal(c.name,'<div class="list-stack"><div class="record-card"><div class="record-main"><div class="record-title">Contact</div><div class="record-meta">'+esc(c.phone||"No mobile")+' · '+esc(c.contact_person||"")+'</div></div>'+creatorTag(c.created_by)+'</div><div class="record-card"><div class="record-main"><div class="record-title">Location</div><div class="record-meta">'+esc(c.address||"Not added")+' · '+esc(c.city||"")+'</div></div></div><div class="record-card"><div class="record-main"><div class="record-title">Purchase orders</div><div class="record-meta">'+po.length+' recorded</div></div><strong class="record-amount">'+money(po.reduce((n,x)=>n+Number(x.total||0),0))+'</strong></div><div class="record-card"><div class="record-main"><div class="record-title">Sales bills</div><div class="record-meta">'+sale.length+' recorded</div></div><strong class="record-amount">'+money(sale.reduce((n,x)=>n+Number(x.total||0),0))+'</strong></div><div class="record-card"><div class="record-main"><div class="record-title">Current ledger balance</div><div class="record-meta">'+(balance>0?"Amount receivable":balance<0?"Customer advance":"Account settled")+'</div></div><strong class="record-amount">'+ledgerBalanceText(balance)+'</strong></div></div><div class="modal-actions" style="margin-top:15px;flex-wrap:wrap"><button class="outline-button" data-close>Close</button><button class="outline-button" data-action="customer-po" data-id="'+id+'">Create PO</button><button class="primary" data-action="customer-ledger" data-id="'+id+'">View customer ledger</button></div>');
   }
-  function showPoDetail(id){
+
+    function showPoDetail(id){
     const o=orderById(id);if(!o)return;const c=customerById(o.business_id);
     openModal("Purchase order",'<div class="list-stack"><div class="record-card"><div class="record-main"><div class="record-title">'+esc(c?.name||"Customer")+'</div><div class="record-meta">'+dateText(o.order_date)+' · '+Number(o.quantity)+' jars · '+creatorTag(o.created_by)+'</div></div>'+statusPill(o.status)+'</div><div class="record-card"><div class="record-main"><div class="record-title">PO total</div></div><strong class="record-amount">'+money(o.total||Number(o.quantity)*Number(o.unit_price))+'</strong></div><div class="record-card"><div class="record-main"><div class="record-title">Deposits collected</div></div><strong class="record-amount">'+money(o.collected_amount)+'</strong></div><div class="record-card"><div class="record-main"><div class="record-title">Balance due</div></div><strong class="record-amount">'+money(Math.max(0,Number(o.total??Number(o.quantity||0)*Number(o.unit_price||0))-Number(o.collected_amount||0)))+'</strong></div><div class="record-card"><div class="record-main"><div class="record-title">Delivery note</div><div class="record-meta">'+esc(o.delivery_note||"—")+'</div></div></div></div><div class="modal-actions" style="margin-top:15px"><button class="outline-button" data-close>Close</button><button class="small-button" data-action="po-status" data-id="'+id+'" data-status="Out for delivery">Dispatch</button><button class="primary" data-action="po-delivered" data-id="'+id+'">Mark delivered</button></div>');
   }
@@ -582,6 +663,9 @@
     if(action==="orders-view"){ordersShowAll=id==="all";go("orders");return;}
     if(action==="print-receipt-58"){printReceipt(id,58);return;}
     if(action==="print-receipt-80"){printReceipt(id,80);return;}
+    if(action==="customer-ledger"){showCustomerLedger(id);return;}
+    if(action==="filter-customer-ledger"){const f=$("#customerLedgerFrom")?.value||"",t=$("#customerLedgerTo")?.value||today();if(!f||!t||f>t){notify("Choose a valid ledger date range.",true);return;}showCustomerLedger(id,f,t);return;}
+    if(action==="print-customer-ledger"){const f=$("#customerLedgerFrom")?.value||"",t=$("#customerLedgerTo")?.value||today();if(!f||!t||f>t){notify("Choose a valid ledger date range.",true);return;}printCustomerLedger(id,f,t);return;}
     if(action==="print-report"){const f=$("#reportFrom")?.value||reportFrom,t=$("#reportTo")?.value||reportTo;if(f&&t&&f<=t){reportFrom=f;reportTo=t;reportCustomer=$("#reportCustomer")?.value||"all";}printReceivablesReport();return;}
     if(action==="add-expense"){await expenseForm();return;}
     if(action==="add-income"){await incomeForm();return;}
