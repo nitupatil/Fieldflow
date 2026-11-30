@@ -397,3 +397,5 @@ td strong{color:#282536}
   .delivery-modal-card{width:100%;max-height:94dvh;border-radius:18px 18px 0 0;padding:17px 15px calc(20px + env(safe-area-inset-bottom))}
 }
 
+
+.delivery-auth[hidden],.delivery-app[hidden],.delivery-login-form[hidden]{display:none!important}
