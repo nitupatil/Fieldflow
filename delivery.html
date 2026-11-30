@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f6f7fb">
+  <title>Aquanic Delivery</title>
+  <meta name="description" content="Aquanic delivery staff portal — assigned deliveries, maps and proof of delivery.">
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=1">
+  <link rel="stylesheet" href="./office-v2.css?v=8">
+  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.95.3/dist/umd/supabase.min.js"></script>
+  <script defer src="./delivery.js?v=1"></script>
+</head>
+<body class="delivery-body">
+  <main id="deliveryLogin" class="delivery-auth">
+    <section class="delivery-auth-card">
+      <div class="delivery-brand"><span class="delivery-brand-mark">◈</span><span>AQUANIC<small>DELIVERY PORTAL</small></span></div>
+      <div class="delivery-auth-copy"><span class="page-kicker">YOUR DAILY ROUTE</span><h1>Delivery, made simple.</h1><p>Sign in with your personal staff profile to see only the deliveries assigned to you.</p></div>
+      <div id="deliveryLoginNotice" class="delivery-notice" role="status"></div>
+      <div id="deliveryStaffList" class="delivery-staff-list"><div class="delivery-loading">Loading delivery profiles…</div></div>
+      <form id="deliveryLoginForm" class="delivery-login-form" hidden>
+        <div id="deliverySelectedName" class="delivery-selected-name"></div>
+        <label>PIN / password<input name="pin" type="password" inputmode="numeric" autocomplete="current-password" minlength="6" required placeholder="Enter your PIN"></label>
+        <button class="delivery-primary" type="submit">Sign in to delivery</button>
+        <button class="delivery-back" id="deliveryBack" type="button">Choose another profile</button>
+      </form>
+      <div class="delivery-auth-foot">For Aquanic delivery team members only</div>
+    </section>
+  </main>
+
+  <main id="deliveryPinChange" class="delivery-auth" hidden>
+    <section class="delivery-auth-card">
+      <div class="delivery-brand"><span class="delivery-brand-mark">◈</span><span>AQUANIC<small>DELIVERY PORTAL</small></span></div>
+      <div class="delivery-auth-copy"><span class="page-kicker">SECURE YOUR ACCOUNT</span><h1>Set your personal PIN.</h1><p>Choose a new password before opening your delivery list.</p></div>
+      <div id="deliveryPinNotice" class="delivery-notice" role="status"></div>
+      <form id="deliveryPinForm" class="delivery-login-form">
+        <label>New PIN / password<input name="pin" type="password" minlength="6" autocomplete="new-password" required></label>
+        <label>Confirm PIN / password<input name="confirm" type="password" minlength="6" autocomplete="new-password" required></label>
+        <button class="delivery-primary" type="submit">Save new PIN</button>
+      </form>
+    </section>
+  </main>
+
+  <div id="deliveryApp" class="delivery-app" hidden>
+    <header class="delivery-topbar">
+      <div class="delivery-brand"><span class="delivery-brand-mark">◈</span><span>AQUANIC<small>DELIVERY PORTAL</small></span></div>
+      <div class="delivery-top-actions">
+        <button id="deliveryLocationRefresh" class="delivery-icon-button" type="button" title="Refresh my location" aria-label="Refresh my location">⌖</button>
+        <button id="deliverySignOut" class="delivery-signout" type="button">Sign out</button>
+      </div>
+    </header>
+    <main class="delivery-main">
+      <section class="delivery-welcome">
+        <div><span class="page-kicker">YOUR ASSIGNED ROUTE</span><h1 id="deliveryGreeting">Good morning</h1><p id="deliverySubline">Your delivery list is ready.</p></div>
+        <div class="delivery-avatar" id="deliveryAvatar">D</div>
+      </section>
+      <section class="delivery-datebar">
+        <label>Delivery date<input id="deliveryDate" type="date"></label>
+        <button id="deliveryRefresh" class="delivery-secondary" type="button">Refresh list</button>
+      </section>
+      <section class="delivery-route-summary" id="deliveryRouteSummary">
+        <div><small>Assigned stops</small><strong id="deliveryStops">—</strong></div>
+        <div><small>Delivered</small><strong id="deliveryDone">—</strong></div>
+        <div><small>Jars remaining</small><strong id="deliveryRemaining">—</strong></div>
+        <div class="delivery-gps-state" id="deliveryGpsState">Finding your location…</div>
+      </section>
+      <div class="delivery-list-heading"><div><h2>My deliveries</h2><p>Nearest stops appear first when location is available.</p></div><span id="deliveryDateLabel"></span></div>
+      <div id="deliveryList" class="delivery-list"><div class="delivery-loading">Loading your deliveries…</div></div>
+      <footer class="delivery-footer">Aquanic · Freshness in Every Drop</footer>
+    </main>
+  </div>
+
+  <div id="deliveryModal" class="delivery-modal-backdrop" hidden>
+    <section class="delivery-modal-card" role="dialog" aria-modal="true" aria-labelledby="deliveryModalTitle">
+      <div class="delivery-modal-head"><div><span class="page-kicker">PROOF OF DELIVERY</span><h2 id="deliveryModalTitle">Complete delivery</h2></div><button id="deliveryModalClose" class="delivery-modal-close" type="button" aria-label="Close">×</button></div>
+      <form id="deliveryCompleteForm" class="delivery-complete-form">
+        <div id="deliveryModalOrder" class="delivery-modal-order"></div>
+        <label>Quantity delivered now<input name="quantity" type="number" min="1" step="1" required></label>
+        <label>Empty jars returned (optional)<input name="returned" type="number" min="0" step="1" value="0"></label>
+        <label>Delivery photo (optional)<input name="photo" type="file" accept="image/*" capture="environment"></label>
+        <div id="deliveryPhotoPreview" class="delivery-photo-preview"></div>
+        <label>Delivery note (optional)<textarea name="note" rows="2" placeholder="Any delivery note"></textarea></label>
+        <p class="delivery-gps-hint">We will capture the delivery GPS location and server date/time when you confirm. Allow location access for the most accurate proof.</p>
+        <button id="deliveryCompleteSubmit" class="delivery-primary" type="submit">Confirm delivery</button>
+      </form>
+    </section>
+  </div>
+</body>
+</html>
