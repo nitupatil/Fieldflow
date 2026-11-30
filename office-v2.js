@@ -389,10 +389,11 @@
   function assignDeliveryForm(id){const o=orderById(id);if(!o)return;openModal("Assign delivery",'<form id="assignDeliveryForm" data-id="'+id+'" class="form-grid"><label class="wide">Delivery person<select name="delivery_boy_id">'+deliveryStaffOptions(o.delivery_boy_id||"")+'</select></label><label class="wide">Distributor / billing party<select name="distributor_id">'+distributorOptions(o.distributor_id||"")+'</select></label><label class="wide">Delivery date<input type="date" name="delivery_date" value="'+esc(o.delivery_date||o.order_date)+'" required></label><div class="wide modal-actions"><button type="button" class="outline-button" data-close>Cancel</button><button class="primary">Save assignment</button></div></form>');}
   async function saveOrderAssignment(form){
     const id=form.dataset.id,o=orderById(id),v=Object.fromEntries(new FormData(form));if(!o)throw new Error("Order not found.");
-    if(o.converted_sale_id&&v.distributor_id!==String(o.distributor_id||""))throw new Error("This order has already been invoiced. Its billing party cannot be changed.");
-    const {error}=await db.from("water_orders").update({delivery_boy_id:v.delivery_boy_id||null,distributor_id:v.distributor_id||null,delivery_date:v.delivery_date}).eq("id",id).eq("organization_id",orgId);if(error)throw error;
-    if(!o.converted_sale_id&&v.distributor_id!==String(o.distributor_id||"")){const {error:paymentError}=await db.from("water_collections").update({business_id:v.distributor_id||o.business_id}).eq("order_id",id).eq("organization_id",orgId);if(paymentError)throw paymentError;}
-    closeModal();await loadWorkspace();go("orders");notify("Delivery assignment updated.");
+    const nextDistributor=v.distributor_id||null,currentDistributor=o.distributor_id||null;
+    if(o.converted_sale_id&&nextDistributor!==currentDistributor)throw new Error("This order has already been invoiced. Its billing party cannot be changed.");
+    if(Number(o.collected_amount||0)>0&&nextDistributor!==currentDistributor)throw new Error("This order already has a recorded payment. Keep the original billing party so its ledger stays correct.");
+    const {error}=await db.from("water_orders").update({delivery_boy_id:v.delivery_boy_id||null,distributor_id:nextDistributor,delivery_date:v.delivery_date}).eq("id",id).eq("organization_id",orgId);
+    if(error)throw error;closeModal();await loadWorkspace();go("orders");notify("Delivery assignment updated.");
   }
 
   function renderMore(){
