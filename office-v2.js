@@ -17,7 +17,7 @@
   const inRange = (d,from,to) => { if(!d)return false;const raw=String(d);const day=raw.length===10?raw:new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(raw));return day>=from&&day<=to; };
   const sum = rows => (rows||[]).reduce((n,x)=>n+Number(x.amount||0),0);
   const palette = ["#65d5dc","#9b9cf4","#f0b66e","#86d8a9","#e88fb2","#78b8ed","#c4a2f2","#d4d66d","#ef9a79"];
-  let db, session, currentUser, orgId, role, page="dashboard", staffDirectory=[], selectedStaffId="", customers=[], orders=[], sales=[], saleItems=[], posPayments=[], waterCollections=[], products=[], financeEntries=[], ledgers=[], financeReady=false, activityRows=[], customerSearch="", expenseFilter="all", incomeTab="deposits", reportFrom=monthStart(), reportTo=today(), poFrom="", poTo="", busy=false,salesShowAll=false,ordersShowAll=false,reportCustomer="all";
+  let db, session, currentUser, orgId, role, page="dashboard", staffDirectory=[], selectedStaffId="", customers=[], distributors=[], orders=[], sales=[], saleItems=[], posPayments=[], waterCollections=[], products=[], waterPlans=[], deliveryEvents=[], financeEntries=[], ledgers=[], financeReady=false, activityRows=[], customerSearch="", expenseFilter="all", incomeTab="deposits", reportFrom=monthStart(), reportTo=today(), poFrom="", poTo="", busy=false,salesShowAll=false,ordersShowAll=false,reportCustomer="all",deliveryReportDate=today(),deliveryReportDistributor="all";
 
   function notify(message,bad=false){
     const el=$("#notice"); if(!el)return;
@@ -37,7 +37,7 @@
   }
   function creatorStyle(id){return ' style="--creator-color:'+memberColor(id)+'"';}
   function statusPill(status){
-    const s=String(status||"Pending"),cl=s==="Delivered"||s==="Paid"?"green":s==="Out for delivery"||s==="Part paid"?"yellow":s==="Cancelled"?"red":"";
+    const s=String(status||"Pending"),cl=s==="Delivered"||s==="Paid"?"green":s==="Out for delivery"||s==="Part paid"||s==="Partially Delivered"?"yellow":s==="Cancelled"||s==="Failed"?"red":"";
     return '<span class="status-pill '+cl+'">'+esc(s)+'</span>';
   }
   function staffRequest(body,token=""){
@@ -85,9 +85,8 @@
     const {data:membership,error}=await db.from("organization_members").select("organization_id,role,active").eq("user_id",currentUser.id).eq("organization_id",ORG_ID).eq("active",true).maybeSingle();
     if(error||!membership){await db.auth.signOut({scope:"local"});session=null;currentUser=null;showAuth();notify(error?.message||"This profile is not active for Aquanic.",true);return;}
     orgId=membership.organization_id;role=membership.role;
-    if(currentUser.user_metadata?.must_change_pin===true){
-      $("#authView").hidden=false;$("#appView").hidden=true;$("#staffPicker").hidden=true;$("#pinLoginForm").hidden=true;$("#masterLoginForm").hidden=true;$("#firstPinForm").hidden=false;return;
-    }
+    if(currentUser.user_metadata?.must_change_pin===true){$("#authView").hidden=false;$("#appView").hidden=true;$("#staffPicker").hidden=true;$("#pinLoginForm").hidden=true;$("#masterLoginForm").hidden=true;$("#firstPinForm").hidden=false;return;}
+    if(role==="delivery"){location.replace("./delivery.html");return;}
     showApp();await loadWorkspace();go("dashboard");
   }
   function showApp(){
@@ -119,75 +118,62 @@
     if(v.pin!==v.confirm){notify("PIN entries do not match.",true);return;}
     const {data,error}=await db.auth.updateUser({password:v.pin,data:{...currentUser.user_metadata,must_change_pin:false}});
     if(error){notify(error.message,true);return;}
-    currentUser=data.user;session=(await db.auth.getSession()).data.session;notify("Your personal PIN is saved.");showApp();await loadWorkspace();go("dashboard");
+    currentUser=data.user;session=(await db.auth.getSession()).data.session;notify("Your personal PIN is saved.");if(role==="delivery"){location.replace("./delivery.html");return;}showApp();await loadWorkspace();go("dashboard");
   };
   $("#changePin").onclick=()=>openModal("Change your PIN",'<form id="changePinForm" class="form-grid"><label class="wide">New PIN / password<input name="pin" type="password" minlength="6" required autocomplete="new-password"></label><label class="wide">Confirm new PIN<input name="confirm" type="password" minlength="6" required autocomplete="new-password"></label><div class="wide modal-actions"><button type="button" class="outline-button" data-close>Cancel</button><button class="primary">Update PIN</button></div></form>');
   $("#logout").onclick=async()=>{await db.auth.signOut({scope:"local"});session=null;currentUser=null;orgId=null;showAuth();};
   async function loadWorkspace(){
+    if(["admin","manager","sales"].includes(role)){
+      const {error:generateError}=await db.rpc("fieldflow_generate_water_orders",{p_date:today()});
+      if(generateError)console.info("Recurring delivery generation skipped:",generateError.message);
+    }
     const specs=[
       ["customers",db.from("businesses").select("*").eq("organization_id",orgId).eq("kind","customer").order("created_at",{ascending:false}).limit(1500)],
-      ["orders",db.from("water_orders").select("*").eq("organization_id",orgId).order("order_date",{ascending:false}).limit(1500)],
-      ["sales",db.from("pos_sales").select("*").eq("organization_id",orgId).order("sale_date",{ascending:false}).limit(1500)],
-      ["saleItems",db.from("pos_sale_items").select("*").eq("organization_id",orgId).limit(3000)],
-      ["posPayments",db.from("pos_payments").select("*").eq("organization_id",orgId).order("paid_at",{ascending:false}).limit(2000)],
-      ["waterCollections",db.from("water_collections").select("*").eq("organization_id",orgId).order("collected_at",{ascending:false}).limit(2000)],
-      ["products",db.from("products").select("*").eq("organization_id",orgId).eq("active",true).order("name").limit(1000)]
+      ["distributors",db.from("businesses").select("*").eq("organization_id",orgId).eq("kind","distributor").order("created_at",{ascending:false}).limit(500)],
+      ["orders",db.from("water_orders").select("*").eq("organization_id",orgId).order("delivery_date",{ascending:false}).limit(2500)],
+      ["sales",db.from("pos_sales").select("*").eq("organization_id",orgId).order("sale_date",{ascending:false}).limit(2000)],
+      ["saleItems",db.from("pos_sale_items").select("*").eq("organization_id",orgId).limit(4000)],
+      ["posPayments",db.from("pos_payments").select("*").eq("organization_id",orgId).order("paid_at",{ascending:false}).limit(3000)],
+      ["waterCollections",db.from("water_collections").select("*").eq("organization_id",orgId).order("collected_at",{ascending:false}).limit(3000)],
+      ["products",db.from("products").select("*").eq("organization_id",orgId).eq("active",true).order("name").limit(1000)],
+      ["waterPlans",db.from("water_plans").select("*").eq("organization_id",orgId).order("created_at",{ascending:false}).limit(1000)],
+      ["deliveryEvents",db.from("delivery_events").select("*").eq("organization_id",orgId).order("created_at",{ascending:false}).limit(3000)]
     ];
     const results=await Promise.all(specs.map(x=>x[1]));
     results.forEach((r,i)=>{
       if(r.error){console.error("Aquanic load "+specs[i][0],r.error);notify("Could not load "+specs[i][0]+": "+r.error.message,true);return;}
-      if(specs[i][0]==="customers")customers=r.data||[];
-      if(specs[i][0]==="orders")orders=r.data||[];
-      if(specs[i][0]==="sales")sales=r.data||[];
-      if(specs[i][0]==="saleItems")saleItems=r.data||[];
-      if(specs[i][0]==="posPayments")posPayments=r.data||[];
-      if(specs[i][0]==="waterCollections")waterCollections=r.data||[];
-      if(specs[i][0]==="products")products=r.data||[];
+      const k=specs[i][0];
+      if(k==="customers")customers=r.data||[];if(k==="distributors")distributors=r.data||[];if(k==="orders")orders=r.data||[];if(k==="sales")sales=r.data||[];if(k==="saleItems")saleItems=r.data||[];if(k==="posPayments")posPayments=r.data||[];if(k==="waterCollections")waterCollections=r.data||[];if(k==="products")products=r.data||[];if(k==="waterPlans")waterPlans=r.data||[];if(k==="deliveryEvents")deliveryEvents=r.data||[];
     });
-    const [f,l]=await Promise.all([
-      db.from("finance_entries").select("*,finance_ledgers(name)").eq("organization_id",orgId).is("deleted_at",null).order("entry_date",{ascending:false}).limit(3000),
-      db.from("finance_ledgers").select("id,name,ledger_type").eq("organization_id",orgId).is("deleted_at",null).order("name")
-    ]);
-    financeReady=!f.error&&!l.error;
-    financeEntries=financeReady?(f.data||[]):[];ledgers=financeReady?(l.data||[]):[];
+    const [f,l]=await Promise.all([db.from("finance_entries").select("*,finance_ledgers(name)").eq("organization_id",orgId).is("deleted_at",null).order("entry_date",{ascending:false}).limit(3000),db.from("finance_ledgers").select("id,name,ledger_type").eq("organization_id",orgId).is("deleted_at",null).order("name")]);
+    financeReady=!f.error&&!l.error;financeEntries=financeReady?(f.data||[]):[];ledgers=financeReady?(l.data||[]):[];
     if(!financeReady)console.info("Finance setup is pending. Apply supabase/office_v2.sql to enable expenses and revenue entries.");
   }
   const navItems=[
     ["dashboard","⌂","Dashboard"],["customers","♙","Customers"],["orders","▤","Purchase Orders"],["sales","▣","Sales"],["expenses","↘","Expenses"],["income","↗","Income"],["reports","◷","Reports"],["more","•••","More"]
   ];
   function go(next){
-    page=next;const titles={dashboard:"Dashboard",customers:"Customers",orders:"Purchase Orders",sales:"Sales",expenses:"Expenses",income:"Income",reports:"Monthly report",more:"More tools",products:"Products",staff:"Team",activity:"Activity log"};
+    page=next;
+    const titles={dashboard:"Dashboard",customers:"Customers",orders:"Customer Orders",sales:"Sales",expenses:"Expenses",income:"Income",reports:"Monthly report",more:"More tools",products:"Products",staff:"Team",activity:"Activity log",distributors:"Distributors",recurring:"Recurring deliveries",deliveryReports:"Delivery reports"};
     $("#pageTitle").textContent=titles[next]||"Dashboard";
     $("#desktopNav").innerHTML=navItems.map(x=>'<button class="nav-item '+(x[0]===next?"active":"")+'" data-page="'+x[0]+'"><span class="nav-icon">'+x[1]+'</span>'+x[2]+'</button>').join("");
-    const mobile=[["dashboard","⌂","Home"],["customers","♙","People"],["orders","▤","POs"],["sales","▣","Sales"],["more","•••","More"]];
-    $("#mobileNav").innerHTML=mobile.map(x=>'<button data-page="'+x[0]+'" class="'+((x[0]===next||(x[0]==="more"&&["expenses","income","reports","products","staff","activity"].includes(next)))?"active":"")+'"><span>'+x[1]+'</span><span>'+x[2]+'</span></button>').join("");
-    const renderers={dashboard:renderDashboard,customers:renderCustomers,orders:renderOrders,sales:renderSales,expenses:renderExpenses,income:renderIncome,reports:renderReports,more:renderMore,products:renderProducts,staff:renderStaff,activity:renderActivity};
-    $("#pageContent").innerHTML=(renderers[next]||renderDashboard)();
-    if(next==="activity")loadActivity();
+    const mobile=[["dashboard","⌂","Home"],["customers","♙","People"],["orders","▤","POs"],["sales","▣","Sales"],["more","•••","More"]],morePages=["expenses","income","reports","products","staff","activity","distributors","recurring","deliveryReports"];
+    $("#mobileNav").innerHTML=mobile.map(x=>'<button data-page="'+x[0]+'" class="'+((x[0]===next||(x[0]==="more"&&morePages.includes(next)))?"active":"")+'"><span>'+x[1]+'</span><span>'+x[2]+'</span></button>').join("");
+    const renderers={dashboard:renderDashboard,customers:renderCustomers,orders:renderOrders,sales:renderSales,expenses:renderExpenses,income:renderIncome,reports:renderReports,more:renderMore,products:renderProducts,staff:renderStaff,activity:renderActivity,distributors:renderDistributors,recurring:renderRecurring,deliveryReports:renderDeliveryReports};
+    $("#pageContent").innerHTML=(renderers[next]||renderDashboard)();if(next==="activity")loadActivity();
   }
   function openModal(title,html){
     $("#modalTitle").textContent=title;$("#modalBody").innerHTML=html;$("#modal").hidden=false;
   }
   function closeModal(){$("#modal").hidden=true;$("#modalBody").innerHTML="";}
-  function customerById(id){return customers.find(x=>x.id===id);}
+  function customerById(id){return customers.find(x=>x.id===id)||distributors.find(x=>x.id===id);}
+  function distributorById(id){return distributors.find(x=>x.id===id);}
+  function orderById(id){return orders.find(x=>x.id===id);}
+  function saleById(id){return sales.find(x=>x.id===id);}
   function orderById(id){return orders.find(x=>x.id===id);}
   function saleById(id){return sales.find(x=>x.id===id);}
   function reportStats(from,to){
-    const water=orders.filter(x=>x.status!=="Cancelled"&&x.status!=="Converted"&&inRange(x.order_date,from,to));
-    const pos=sales.filter(x=>x.status!=="Cancelled"&&inRange(x.sale_date,from,to));
-    const other=financeEntries.filter(x=>x.entry_type==="income"&&inRange(x.entry_date,from,to));
-    const expense=financeEntries.filter(x=>x.entry_type==="expense"&&inRange(x.entry_date,from,to));
-    const operating=expense.filter(x=>x.expense_category!=="asset");
-    const assets=expense.filter(x=>x.expense_category==="asset");
-    const convertedOrderIds=new Set(orders.filter(x=>x.status==="Converted").map(x=>x.id));
-    const depositsA=waterCollections.filter(x=>!convertedOrderIds.has(x.order_id)&&inRange(x.collected_at,from,to));
-    const depositsB=posPayments.filter(x=>inRange(x.paid_at,from,to));
-    const waterRevenue=water.reduce((n,x)=>n+Number(x.total||Number(x.quantity||0)*Number(x.unit_price||0)),0);
-    const posRevenue=pos.reduce((n,x)=>n+Number(x.total||0),0);
-    const otherRevenue=sum(other);
-    const operatingExpense=sum(operating);
-    const assetSpend=sum(assets);
-    const deposits=sum(depositsA)+sum(depositsB);
+    const converted=new Set(orders.filter(x=>x.converted_sale_id).map(x=>x.id)),water=orders.filter(x=>!x.converted_sale_id&&x.status!=="Cancelled"&&inRange(x.order_date,from,to)),pos=sales.filter(x=>x.status!=="Cancelled"&&inRange(x.sale_date,from,to)),other=financeEntries.filter(x=>x.entry_type==="income"&&inRange(x.entry_date,from,to)),expense=financeEntries.filter(x=>x.entry_type==="expense"&&inRange(x.entry_date,from,to)),operating=expense.filter(x=>x.expense_category!=="asset"),assets=expense.filter(x=>x.expense_category==="asset"),depositsA=waterCollections.filter(x=>!converted.has(x.order_id)&&inRange(x.collected_at,from,to)),depositsB=posPayments.filter(x=>inRange(x.paid_at,from,to)),waterRevenue=water.reduce((n,x)=>n+Number(x.total||Number(x.quantity||0)*Number(x.unit_price||0)),0),posRevenue=pos.reduce((n,x)=>n+Number(x.total||0),0),otherRevenue=sum(other),operatingExpense=sum(operating),assetSpend=sum(assets),deposits=sum(depositsA)+sum(depositsB);
     return {waterRevenue,posRevenue,salesRevenue:waterRevenue+posRevenue,otherRevenue,operatingExpense,assetSpend,deposits,profit:waterRevenue+posRevenue+otherRevenue-operatingExpense,waterCount:water.length,posCount:pos.length};
   }
   function heroIllustration(){
@@ -218,8 +204,8 @@
     return '<button type="button" class="pos-product-tile" data-action="'+action+'" data-id="'+p.id+'">'+productThumb(p,"pos-product-image")+'<span class="pos-product-copy"><strong>'+esc(p.name)+'</strong><small>'+money(p.price)+' / '+esc(p.unit||"unit")+'</small></span></button>';
   }
   function poTransactionCard(o){
-    const c=customerById(o.business_id),due=Math.max(0,Number(o.total??Number(o.quantity||0)*Number(o.unit_price||0))-Number(o.collected_amount||0)),jar=products.find(p=>p.tracks_jars)||null;
-    return '<article class="transaction-card"'+creatorStyle(o.created_by)+'><div class="transaction-top">'+productThumb(jar,"transaction-art")+'<div class="transaction-heading"><span class="transaction-kicker">PURCHASE ORDER</span><strong>'+esc(c?.name||"Customer")+'</strong><small>'+dateText(o.order_date)+' · '+Number(o.quantity||0)+' jars</small></div>'+statusPill(o.status)+'</div><div class="transaction-summary"><span>PO value <strong>'+money(o.total||Number(o.quantity||0)*Number(o.unit_price||0))+'</strong></span><span>Received <strong>'+money(o.collected_amount)+'</strong></span><span>Due <strong>'+money(due)+'</strong></span></div><div class="transaction-foot">'+creatorTag(o.created_by)+'<div class="transaction-actions"><button class="small-button" data-action="po-detail" data-id="'+o.id+'">View</button><button class="small-button" data-action="po-deposit" data-id="'+o.id+'">Payment</button></div></div></article>';
+    const recipient=customers.find(x=>x.id===o.business_id),dist=distributorById(o.distributor_id),due=Math.max(0,Number(o.total??Number(o.quantity||0)*Number(o.unit_price||0))-Number(o.collected_amount||0)),jar=products.find(p=>p.tracks_jars)||null,delivered=Number(o.delivered_quantity||0);
+    return '<article class="transaction-card"'+creatorStyle(o.created_by)+'><div class="transaction-top">'+productThumb(jar,"transaction-art")+'<div class="transaction-heading"><span class="transaction-kicker">CUSTOMER ORDER</span><strong>'+esc(recipient?.name||"Customer")+'</strong><small>'+dateText(o.delivery_date||o.order_date)+' · '+Number(o.quantity||0)+' jars'+(dist?' · '+esc(dist.name):'')+'</small></div>'+statusPill(o.status)+'</div><div class="transaction-summary"><span>Order value <strong>'+money(o.total||Number(o.quantity||0)*Number(o.unit_price||0))+'</strong></span><span>Delivered <strong>'+delivered+'/'+Number(o.quantity||0)+'</strong></span><span>Due <strong>'+money(due)+'</strong></span></div><div class="transaction-foot">'+creatorTag(o.delivery_boy_id)+'<div class="transaction-actions"><button class="small-button" data-action="po-detail" data-id="'+o.id+'">View</button><button class="small-button" data-action="assign-delivery" data-id="'+o.id+'">Assign</button>'+(due>0?'<button class="small-button" data-action="po-deposit" data-id="'+o.id+'">Payment</button>':'')+'</div></div></article>';
   }
   function saleTransactionCard(s){
     const c=customerById(s.business_id),items=saleItems.filter(x=>x.sale_id===s.id),first=products.find(p=>p.id===items[0]?.product_id),due=Math.max(0,Number(s.total||0)-Number(s.paid_amount||0));
@@ -229,15 +215,8 @@
 
 
   function renderOrders(){
-    const from=poFrom,to=poTo;
-    const all=orders.filter(o=>(!from||o.order_date>=from)&&(!to||o.order_date<=to)).sort((a,b)=>String(b.order_date).localeCompare(String(a.order_date)));
-    const active=all.filter(o=>o.status!=="Converted");
-    const total=active.filter(x=>x.status!=="Cancelled").reduce((n,x)=>n+Number(x.total||Number(x.quantity||0)*Number(x.unit_price||0)),0);
-    const paid=active.reduce((n,x)=>n+Number(x.collected_amount||0),0);
-    const shown=ordersShowAll?all:all.slice(0,6);
-    return '<div class="page-intro"><div><div class="page-kicker">WATER JAR OPERATIONS</div><h1>Purchase orders</h1><p>Track customer orders, deliveries and collections in one place.</p></div><div class="page-actions"><button class="primary" data-action="add-po">＋ Create PO</button></div></div>'+
-      '<div class="stats-grid"><article class="metric-card"><div class="metric-label">PO value</div><div class="metric-value">'+money(total)+'</div><div class="metric-foot">Open and completed POs</div></article><article class="metric-card"><div class="metric-label">Payments received</div><div class="metric-value">'+money(paid)+'</div><div class="metric-foot">Against purchase orders</div></article><article class="metric-card"><div class="metric-label">Balance receivable</div><div class="metric-value">'+money(Math.max(0,total-paid))+'</div><div class="metric-foot">Pending collection</div></article><article class="metric-card"><div class="metric-label">PO count</div><div class="metric-value">'+active.length+'</div><div class="metric-foot">Excludes converted POs</div></article></div>'+
-      '<section class="surface"><div class="surface-head"><h3>'+(ordersShowAll?'PO register':'Recent purchase orders')+'</h3><div class="toolbar"><button class="small-button" data-action="orders-view" data-id="'+(ordersShowAll?'recent':'all')+'">'+(ordersShowAll?'Recent':'Other · Full PO register')+'</button>'+(ordersShowAll?'<input class="date-filter" id="poFrom" type="date" value="'+esc(from)+'" aria-label="From date"><input class="date-filter" id="poTo" type="date" value="'+esc(to)+'" aria-label="To date"><button class="small-button" data-action="filter-pos">Filter</button><button class="small-button" data-action="clear-po-filter">Clear</button>':'')+'</div></div><div class="surface-body"><div class="transaction-grid">'+(shown.length?shown.map(poTransactionCard).join(''):'<div class="empty-state"><strong>No purchase orders yet</strong>Create a PO to see it here.</div>')+'</div></div></section>';
+    const from=poFrom,to=poTo,all=orders.filter(o=>(!from||o.order_date>=from)&&(!to||o.order_date<=to)).sort((a,b)=>String(b.delivery_date||b.order_date).localeCompare(String(a.delivery_date||a.order_date))),active=all.filter(o=>!o.converted_sale_id),total=active.filter(x=>x.status!=="Cancelled").reduce((n,x)=>n+Number(x.total||Number(x.quantity||0)*Number(x.unit_price||0)),0),paid=active.reduce((n,x)=>n+Number(x.collected_amount||0),0),pending=active.filter(x=>x.status!=="Delivered"&&x.status!=="Cancelled").length,shown=ordersShowAll?all:all.slice(0,6);
+    return '<div class="page-intro"><div><div class="page-kicker">WATER JAR OPERATIONS</div><h1>Customer orders</h1><p>Orders, distributor billing, delivery assignments and collections.</p></div><div class="page-actions"><button class="outline-button" data-action="generate-recurring">Generate today’s recurring</button><button class="primary" data-action="add-po">＋ Create order</button></div></div><div class="stats-grid"><article class="metric-card"><div class="metric-label">Order value</div><div class="metric-value">'+money(total)+'</div><div class="metric-foot">Unconverted orders</div></article><article class="metric-card"><div class="metric-label">Payments received</div><div class="metric-value">'+money(paid)+'</div><div class="metric-foot">Against customer orders</div></article><article class="metric-card"><div class="metric-label">Balance receivable</div><div class="metric-value">'+money(Math.max(0,total-paid))+'</div><div class="metric-foot">Pending collection</div></article><article class="metric-card"><div class="metric-label">Deliveries pending</div><div class="metric-value">'+pending+'</div><div class="metric-foot">Awaiting completion</div></article></div><section class="surface"><div class="surface-head"><h3>'+(ordersShowAll?'Customer order register':'Recent customer orders')+'</h3><div class="toolbar"><button class="small-button" data-action="orders-view" data-id="'+(ordersShowAll?'recent':'all')+'">'+(ordersShowAll?'Recent':'Other · Full register')+'</button>'+(ordersShowAll?'<input class="date-filter" id="poFrom" type="date" value="'+esc(from)+'" aria-label="From date"><input class="date-filter" id="poTo" type="date" value="'+esc(to)+'" aria-label="To date"><button class="small-button" data-action="filter-pos">Filter</button><button class="small-button" data-action="clear-po-filter">Clear</button>':'')+'</div></div><div class="surface-body"><div class="transaction-grid">'+(shown.length?shown.map(poTransactionCard).join(''):'<div class="empty-state"><strong>No customer orders yet</strong>Create an order to see it here.</div>')+'</div></div></section>';
   }
 
   
@@ -279,49 +258,17 @@
     return raw.length===10?raw:new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(raw));
   }
   function customerStatementData(from,to,customerId){
-    const convertedIds=new Set(orders.filter(o=>o.status==="Converted").map(o=>o.id));
-    const invoices=[
-      ...orders.filter(o=>o.status!=="Cancelled"&&o.status!=="Converted").map(o=>({date:reportDay(o.order_date),business_id:o.business_id,type:"Purchase order",reference:"PO · "+String(o.id).slice(0,8).toUpperCase(),amount:Number(o.total??Number(o.quantity||0)*Number(o.unit_price||0))})),
-      ...sales.filter(s=>s.status!=="Cancelled").map(s=>({date:reportDay(s.sale_date),business_id:s.business_id,type:"POS sale",reference:s.bill_number||"Sales bill",amount:Number(s.total||0)}))
-    ];
-    const payments=[
-      ...waterCollections.filter(p=>!convertedIds.has(p.order_id)).map(p=>({date:reportDay(p.collected_at),business_id:p.business_id,type:"Payment received",reference:"PO payment · "+String(p.order_id||"").slice(0,8).toUpperCase(),amount:Number(p.amount||0),method:p.method||"Cash"})),
-      ...posPayments.map(p=>{const sale=saleById(p.sale_id);return sale?({date:reportDay(p.paid_at),business_id:sale.business_id,type:"Payment received",reference:"POS payment · "+(sale.bill_number||""),amount:Number(p.amount||0),method:p.method||"Cash"}):null;}).filter(Boolean)
-    ];
-    const all=[...invoices,...payments].filter(x=>customerId==="all"||x.business_id===customerId);
-    const period=all.filter(x=>x.date>=from&&x.date<=to).sort((a,b)=>a.date.localeCompare(b.date)||a.type.localeCompare(b.type));
-    const selectedCustomers=customerId==="all"?customers:customers.filter(c=>c.id===customerId);
-    const summary=selectedCustomers.map(c=>{
-      const rows=all.filter(x=>x.business_id===c.id),before=rows.filter(x=>x.date<from),upto=rows.filter(x=>x.date<=to),during=rows.filter(x=>x.date>=from&&x.date<=to);
-      const openingDue=before.reduce((n,x)=>n+(x.type==="Payment received"?-x.amount:x.amount),0);
-      const closingDue=upto.reduce((n,x)=>n+(x.type==="Payment received"?-x.amount:x.amount),0);
-      return {business_id:c.id,name:c.name,openingDue,periodSales:during.filter(x=>x.type!=="Payment received").reduce((n,x)=>n+x.amount,0),periodPayments:during.filter(x=>x.type==="Payment received").reduce((n,x)=>n+x.amount,0),closingDue};
-    }).filter(x=>Math.abs(x.openingDue)+Math.abs(x.periodSales)+Math.abs(x.periodPayments)+Math.abs(x.closingDue)>0.001);
-    return {summary,rows:period,selectedCustomer:customerId==="all"?null:customers.find(c=>c.id===customerId)||null};
+    const converted=new Set(orders.filter(o=>o.converted_sale_id).map(o=>o.id)),parties=[...customers,...distributors],invoices=[...orders.filter(o=>!o.converted_sale_id&&o.status!=="Cancelled").map(o=>({date:reportDay(o.order_date),business_id:o.distributor_id||o.business_id,type:"Customer order",reference:"PO · "+String(o.id).slice(0,8).toUpperCase(),amount:Number(o.total??Number(o.quantity||0)*Number(o.unit_price||0))})),...sales.filter(s=>s.status!=="Cancelled").map(s=>({date:reportDay(s.sale_date),business_id:s.business_id,type:"POS sale",reference:s.bill_number||"Sales bill",amount:Number(s.total||0)}))],payments=[...waterCollections.filter(p=>!converted.has(p.order_id)).map(p=>({date:reportDay(p.collected_at),business_id:p.business_id,type:"Payment received",reference:"PO payment · "+String(p.order_id||"").slice(0,8).toUpperCase(),amount:Number(p.amount||0),method:p.method||"Cash"})),...posPayments.map(p=>{const sale=saleById(p.sale_id);return sale?({date:reportDay(p.paid_at),business_id:sale.business_id,type:"Payment received",reference:"POS payment · "+(sale.bill_number||""),amount:Number(p.amount||0),method:p.method||"Cash"}):null;}).filter(Boolean)],all=[...invoices,...payments].filter(x=>customerId==="all"||x.business_id===customerId),period=all.filter(x=>x.date>=from&&x.date<=to).sort((a,b)=>a.date.localeCompare(b.date)||a.type.localeCompare(b.type)),selected=customerId==="all"?parties:parties.filter(c=>c.id===customerId),summary=selected.map(c=>{const rows=all.filter(x=>x.business_id===c.id),before=rows.filter(x=>x.date<from),upto=rows.filter(x=>x.date<=to),during=rows.filter(x=>x.date>=from&&x.date<=to),openingDue=before.reduce((n,x)=>n+(x.type==="Payment received"?-x.amount:x.amount),0),closingDue=upto.reduce((n,x)=>n+(x.type==="Payment received"?-x.amount:x.amount),0);return {business_id:c.id,name:c.name,openingDue,periodSales:during.filter(x=>x.type!=="Payment received").reduce((n,x)=>n+x.amount,0),periodPayments:during.filter(x=>x.type==="Payment received").reduce((n,x)=>n+x.amount,0),closingDue};}).filter(x=>Math.abs(x.openingDue)+Math.abs(x.periodSales)+Math.abs(x.periodPayments)+Math.abs(x.closingDue)>0.001);
+    return {summary,rows:period,selectedCustomer:customerId==="all"?null:customerById(customerId)};
   }
 
   function customerLedgerEntries(customerId){
-    const convertedOrderIds=new Set(orders.filter(o=>o.status==="Converted").map(o=>o.id));
-    const rows=[];
-    orders.filter(o=>o.business_id===customerId&&o.status!=="Cancelled"&&o.status!=="Converted").forEach(o=>{
-      const amount=Number(o.total??Number(o.quantity||0)*Number(o.unit_price||0));
-      rows.push({date:reportDay(o.order_date),sortAt:String(o.order_date)+"T00:00:00",kind:"debit",particular:"Water jar purchase order",reference:"PO · "+String(o.id).slice(0,8).toUpperCase(),debit:amount,credit:0});
-    });
-    sales.filter(s=>s.business_id===customerId&&s.status!=="Cancelled").forEach(s=>{
-      rows.push({date:reportDay(s.sale_date),sortAt:String(s.sale_date)+"T00:00:00",kind:"debit",particular:"POS sale",reference:s.bill_number||"Sales bill",debit:Number(s.total||0),credit:0});
-    });
-    waterCollections.filter(p=>p.business_id===customerId&&!convertedOrderIds.has(p.order_id)).forEach(p=>{
-      rows.push({date:reportDay(p.collected_at),sortAt:String(p.collected_at),kind:"credit",particular:"PO payment · "+String(p.method||"Cash"),reference:p.reference||("PO · "+String(p.order_id||"").slice(0,8).toUpperCase()),debit:0,credit:Number(p.amount||0)});
-    });
-    posPayments.forEach(p=>{
-      const sale=saleById(p.sale_id);
-      if(sale&&sale.business_id===customerId)rows.push({date:reportDay(p.paid_at),sortAt:String(p.paid_at),kind:"credit",particular:"POS payment · "+String(p.method||"Cash"),reference:p.reference||sale.bill_number||"POS payment",debit:0,credit:Number(p.amount||0)});
-    });
-    return rows.sort((a,b)=>{
-      const byDate=a.sortAt.localeCompare(b.sortAt);
-      if(byDate)return byDate;
-      return (a.kind==="debit"?0:1)-(b.kind==="debit"?0:1);
-    });
+    const converted=new Set(orders.filter(o=>o.converted_sale_id).map(o=>o.id)),rows=[];
+    orders.filter(o=>(o.distributor_id||o.business_id)===customerId&&!converted.has(o.id)&&o.status!=="Cancelled").forEach(o=>rows.push({date:reportDay(o.order_date),sortAt:String(o.order_date)+"T00:00:00",kind:"debit",particular:o.distributor_id?"Distributor delivery order":"Water jar customer order",reference:"PO · "+String(o.id).slice(0,8).toUpperCase(),debit:Number(o.total??Number(o.quantity||0)*Number(o.unit_price||0)),credit:0}));
+    sales.filter(s=>s.business_id===customerId&&s.status!=="Cancelled").forEach(s=>rows.push({date:reportDay(s.sale_date),sortAt:String(s.sale_date)+"T00:00:00",kind:"debit",particular:s.source_water_order_id?"Delivered water order sale":"POS sale",reference:s.bill_number||"Sales bill",debit:Number(s.total||0),credit:0}));
+    waterCollections.filter(p=>p.business_id===customerId&&!converted.has(p.order_id)).forEach(p=>rows.push({date:reportDay(p.collected_at),sortAt:String(p.collected_at),kind:"credit",particular:"PO payment · "+String(p.method||"Cash"),reference:p.reference||("PO · "+String(p.order_id||"").slice(0,8).toUpperCase()),debit:0,credit:Number(p.amount||0)}));
+    posPayments.forEach(p=>{const sale=saleById(p.sale_id);if(sale&&sale.business_id===customerId)rows.push({date:reportDay(p.paid_at),sortAt:String(p.paid_at),kind:"credit",particular:"POS payment · "+String(p.method||"Cash"),reference:p.reference||sale.bill_number||"POS payment",debit:0,credit:Number(p.amount||0)});});
+    return rows.sort((a,b)=>{const byDate=a.sortAt.localeCompare(b.sortAt);return byDate||((a.kind==="debit"?0:1)-(b.kind==="debit"?0:1));});
   }
   function ledgerBalanceText(value){
     const n=Number(value||0);
@@ -411,14 +358,46 @@
       '<section class="surface"><div class="surface-head"><h3>Profit & cash summary</h3><small>'+dateText(reportFrom)+' – '+dateText(reportTo)+'</small></div><div class="surface-body"><div class="list-stack"><div class="record-card"><div class="record-main"><div class="record-title">Water PO sales</div><div class="record-meta">Excludes cancelled and converted POs</div></div><strong class="record-amount">'+money(s.waterRevenue)+'</strong></div><div class="record-card"><div class="record-main"><div class="record-title">POS / counter sales</div><div class="record-meta">Total bill value, excluding cancelled bills</div></div><strong class="record-amount">'+money(s.posRevenue)+'</strong></div><div class="record-card"><div class="record-main"><div class="record-title">Other income</div><div class="record-meta">Non-sales revenue entries</div></div><strong class="record-amount">'+(financeReady?money(s.otherRevenue):"—")+'</strong></div><div class="record-card"><div class="record-main"><div class="record-title">Operating + recurring expenses</div><div class="record-meta">Deducted from profit</div></div><strong class="record-amount">− '+(financeReady?money(s.operatingExpense):"—")+'</strong></div><div class="record-card"><div class="record-main"><div class="record-title">Asset purchases</div><div class="record-meta">Tracked separately</div></div><strong class="record-amount">'+(financeReady?money(s.assetSpend):"—")+'</strong></div><div class="record-card"><div class="record-main"><div class="record-title">Payments received</div><div class="record-meta">Cash received against POs and POS bills</div></div><strong class="record-amount">'+money(s.deposits)+'</strong></div></div><div class="form-total" style="margin-top:14px"><span>NET PROFIT FOR SELECTED PERIOD</span><strong>'+(financeReady?money(s.profit):"—")+'</strong></div>'+(financeReady?'':'<p class="form-note">Sales and collections are available. Complete finance setup to include expenses and other income in profit.</p>')+'</div></section>';
   }
 
-    function renderMore(){
-    const links=[["products","▦","Product catalogue","Manage items and sale prices"]];
-    if(currentUser?.email?.toLowerCase()===MASTER_EMAIL)links.push(["staff","♙","Team members","Add and manage staff profiles"]);
-    links.push(["reports","◷","Profit report","Review any date range"]);
-    links.push(["income","↗","Income register","Sales deposits and other revenue"]);
-    links.push(["expenses","↘","Expense register","Operating, recurring and asset costs"]);
-    links.push(["activity","⌁","Activity log","See who created recent records"]);
-    return '<div class="page-intro"><div><div class="page-kicker">MORE WORKSPACE TOOLS</div><h1>More tools</h1><p>Everything else you need to keep Aquanic organised.</p></div></div><div class="more-grid">'+links.map(x=>'<button class="more-link" data-page="'+x[0]+'"><span>'+x[1]+'</span><strong>'+x[2]+'</strong><small>'+x[3]+'</small></button>').join("")+'</div><section class="surface" style="margin-top:16px"><div class="surface-body"><div class="record-card"><div class="record-main"><div class="record-title">Signed in as '+esc(currentUser.user_metadata?.full_name||currentUser.email)+'</div><div class="record-meta">'+esc(role||"team")+' · Each new record is automatically tagged to your profile.</div></div><button class="small-button" data-action="change-pin">Change PIN</button></div></div></section>';
+  
+  function distributorOptions(selected=""){return '<option value="">Direct customer · Aquanic bills customer</option>'+distributors.map(d=>'<option value="'+d.id+'" '+(d.id===selected?"selected":"")+'>'+esc(d.name)+' · '+esc(d.phone||"")+'</option>').join("");}
+  function deliveryStaffOptions(selected=""){return '<option value="">Unassigned</option>'+staffDirectory.filter(x=>x.role==="delivery").map(u=>'<option value="'+u.id+'" '+(u.id===selected?"selected":"")+'>'+esc(u.name)+'</option>').join("");}
+  function productOptions(selected=""){return '<option value="">Generic water delivery</option>'+products.map(p=>'<option value="'+p.id+'" '+(p.id===selected?"selected":"")+'>'+esc(p.name)+' · '+money(p.price)+'</option>').join("");}
+  function distributorForm(){openModal("Add distributor",'<form id="distributorForm" class="form-grid"><label class="wide">Distributor / firm name<input name="name" required></label><label>Contact person<input name="contact_person"></label><label>Mobile number<input name="phone" inputmode="tel"></label><label>WhatsApp<input name="whatsapp" inputmode="tel"></label><label>GSTIN<input name="gstin"></label><label>City / area<input name="city"></label><label class="wide">Address<input name="address"></label><label class="wide">Notes<textarea name="notes" rows="2"></textarea></label><div class="wide modal-actions"><button type="button" class="outline-button" data-close>Cancel</button><button class="primary">Save distributor</button></div></form>');}
+  async function saveDistributor(form){const v=Object.fromEntries(new FormData(form)),name=(v.name||"").trim();if(!name)throw new Error("Distributor name is required.");const {error}=await db.from("businesses").insert({organization_id:orgId,kind:"distributor",name,contact_person:v.contact_person||null,phone:v.phone||null,whatsapp:v.whatsapp||null,gstin:v.gstin||null,city:v.city||null,address:v.address||null,notes:v.notes||null,status:"Active",created_by:currentUser.id,assigned_to:currentUser.id});if(error)throw error;closeModal();await loadWorkspace();go("distributors");notify("Distributor added.");}
+  function renderDistributors(){
+    const rows=distributors.map(d=>{const related=orders.filter(o=>o.distributor_id===d.id),salesValue=related.filter(o=>!o.converted_sale_id&&o.status!=="Cancelled").reduce((n,o)=>n+Number(o.total||0),0)+sales.filter(s=>s.business_id===d.id).reduce((n,s)=>n+Number(s.total||0),0),due=related.reduce((n,o)=>n+Math.max(0,Number(o.total||0)-Number(o.collected_amount||0)),0)+sales.filter(s=>s.business_id===d.id).reduce((n,s)=>n+Math.max(0,Number(s.total||0)-Number(s.paid_amount||0)),0);return '<article class="transaction-card"><div class="transaction-top"><span class="transaction-art distributor-art">D</span><div class="transaction-heading"><span class="transaction-kicker">DISTRIBUTOR</span><strong>'+esc(d.name)+'</strong><small>'+esc(d.contact_person||"")+' · '+esc(d.phone||"No mobile")+'</small></div><span class="status-pill green">Active</span></div><div class="transaction-summary"><span>Orders <strong>'+related.length+'</strong></span><span>Business <strong>'+money(salesValue)+'</strong></span><span>Due <strong>'+money(due)+'</strong></span></div><div class="transaction-foot"><span class="record-meta">'+esc(d.city||d.address||"Address not added")+'</span><button class="small-button" data-action="distributor-ledger" data-id="'+d.id+'">Ledger</button></div></article>';}).join("");
+    return '<div class="page-intro"><div><div class="page-kicker">PARTIES & WHOLESALE</div><h1>Distributors</h1><p>Manage distributors who bill for deliveries made to their customers.</p></div><div class="page-actions"><button class="primary" data-action="add-distributor">＋ Add distributor</button></div></div><div class="stats-grid"><article class="metric-card"><div class="metric-label">Distributors</div><div class="metric-value">'+distributors.length+'</div><div class="metric-foot">Active billing parties</div></article><article class="metric-card"><div class="metric-label">Distributor orders</div><div class="metric-value">'+orders.filter(o=>o.distributor_id).length+'</div><div class="metric-foot">Customer deliveries assigned</div></article><article class="metric-card"><div class="metric-label">Pending balance</div><div class="metric-value">'+money(orders.filter(o=>o.distributor_id&&!o.converted_sale_id).reduce((n,o)=>n+Math.max(0,Number(o.total||0)-Number(o.collected_amount||0)),0)+sales.filter(s=>distributors.some(d=>d.id===s.business_id)).reduce((n,s)=>n+Math.max(0,Number(s.total||0)-Number(s.paid_amount||0)),0))+'</div><div class="metric-foot">Across distributor accounts</div></article></div><section class="surface"><div class="surface-head"><h3>Distributor register</h3><small>'+distributors.length+' parties</small></div><div class="surface-body"><div class="transaction-grid">'+(rows||'<div class="empty-state"><strong>No distributors added</strong>Add a distributor to group customer deliveries and billing.</div>')+'</div></div></section>';
+  }
+  function weekdayLabels(days){const names=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];return (days||[]).map(n=>names[Number(n)-1]).filter(Boolean).join(", ");}
+  function waterPlanForm(){
+    if(!customers.length){notify("Add customers before creating a recurring delivery.",true);customerForm();return;}
+    openModal("Create recurring delivery",'<form id="waterPlanForm" class="form-grid"><label class="wide">Delivery customer / shop<select name="business_id" required>'+customerOptions()+'</select></label><label class="wide">Distributor / billing party<select name="distributor_id">'+distributorOptions()+'</select></label><label>Product (optional)<select name="product_id">'+productOptions()+'</select></label><label>Delivery person<select name="delivery_boy_id">'+deliveryStaffOptions()+'</select></label><label>Quantity (jars)<input name="quantity" type="number" min="1" step="1" value="1" required></label><label>Price per jar (₹)<input name="unit_price" type="number" min="0" step=".01" value="50" required></label><label>Tax %<input name="tax_rate" type="number" min="0" max="100" step=".01" value="0"></label><label>Start date<input name="start_date" type="date" value="'+today()+'" required></label><label>End date (optional)<input name="end_date" type="date"></label><label>Preferred delivery time<input name="delivery_time" type="time"></label><div class="wide"><strong>Repeat on</strong><div class="weekday-picks">'+[1,2,3,4,5,6,7].map(n=>'<label><input type="checkbox" name="weekdays" value="'+n+'" '+(n<=6?"checked":"")+'><span>'+["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][n-1]+'</span></label>').join("")+'</div></div><label class="wide">Delivery notes<input name="notes" placeholder="Optional recurring instructions"></label><div class="wide modal-actions"><button type="button" class="outline-button" data-close>Cancel</button><button class="primary">Save recurring plan</button></div></form>');
+  }
+  async function saveWaterPlan(form){const fd=new FormData(form),v=Object.fromEntries(fd),weekdays=fd.getAll("weekdays").map(Number),quantity=Number(v.quantity),price=Number(v.unit_price),tax=Number(v.tax_rate||0);if(!v.business_id||!weekdays.length)throw new Error("Choose a customer and at least one repeat day.");if(!Number.isInteger(quantity)||quantity<1||price<0||tax<0||tax>100)throw new Error("Check quantity, price and tax.");if(v.end_date&&v.end_date<v.start_date)throw new Error("End date must be after the start date.");const {error}=await db.from("water_plans").insert({organization_id:orgId,business_id:v.business_id,distributor_id:v.distributor_id||null,delivery_boy_id:v.delivery_boy_id||null,product_id:v.product_id||null,quantity,unit_price:price,tax_rate:tax,weekdays,start_date:v.start_date,end_date:v.end_date||null,delivery_time:v.delivery_time||null,notes:v.notes||null,active:true});if(error)throw error;closeModal();await loadWorkspace();go("recurring");notify("Recurring delivery plan saved. Scheduled orders generate automatically when the office opens.");}
+  function renderRecurring(){
+    const rows=waterPlans.map(p=>{const c=customers.find(x=>x.id===p.business_id),d=distributorById(p.distributor_id);return '<article class="record-card"><div class="record-main"><div class="record-title">'+esc(c?.name||"Customer")+'</div><div class="record-meta">'+weekdayLabels(p.weekdays)+' · '+Number(p.quantity)+' jars · '+money(p.unit_price)+' each<br>'+esc(d?.name||"Direct billing")+' · '+esc(memberName(p.delivery_boy_id))+'</div></div><span class="status-pill '+(p.active?"green":"red")+'">'+(p.active?"Active":"Paused")+'</span><button class="small-button" data-action="toggle-water-plan" data-id="'+p.id+'" data-active="'+(!p.active)+'">'+(p.active?"Pause":"Resume")+'</button></article>';}).join("");
+    return '<div class="page-intro"><div><div class="page-kicker">SCHEDULED CUSTOMER ORDERS</div><h1>Recurring deliveries</h1><p>Set the customer, distributor, delivery person and repeat days once.</p></div><div class="page-actions"><button class="outline-button" data-action="generate-recurring">Generate today’s orders</button><button class="primary" data-action="add-recurring">＋ New recurring plan</button></div></div><section class="surface"><div class="surface-head"><h3>Standing delivery plans</h3><small>'+waterPlans.length+' plans</small></div><div class="surface-body"><div class="list-stack">'+(rows||'<div class="empty-state"><strong>No recurring plans</strong>Create a plan for daily or weekly deliveries.</div>')+'</div></div></section>';
+  }
+  function deliveryReportRows(){return orders.filter(o=>(o.delivery_date||o.order_date)===deliveryReportDate&&(deliveryReportDistributor==="all"||o.distributor_id===deliveryReportDistributor)).sort((a,b)=>String(a.distributor_id||"").localeCompare(String(b.distributor_id||""))||String(a.business_id).localeCompare(String(b.business_id)));}
+  function renderDeliveryReports(){
+    const rows=deliveryReportRows(),delivered=rows.filter(o=>o.status==="Delivered"),qty=delivered.reduce((n,o)=>n+Number(o.delivered_quantity||0),0),ordered=rows.reduce((n,o)=>n+Number(o.quantity||0),0),opts='<option value="all">All distributors</option>'+distributors.map(d=>'<option value="'+d.id+'" '+(deliveryReportDistributor===d.id?"selected":"")+'>'+esc(d.name)+'</option>').join("");
+    const cards=rows.map(o=>{const c=customers.find(x=>x.id===o.business_id),d=distributorById(o.distributor_id),events=deliveryEvents.filter(e=>e.order_id===o.id);return '<article class="record-card"><div class="record-main"><div class="record-title">'+esc(c?.name||"Customer")+' '+(d?'<span class="report-distributor">'+esc(d.name)+'</span>':'')+'</div><div class="record-meta">'+esc(c?.phone||"")+' · '+esc(c?.address||c?.city||"Address not added")+'<br>'+Number(o.delivered_quantity||0)+' / '+Number(o.quantity||0)+' jars delivered · '+esc(memberName(o.delivery_boy_id))+' · '+events.length+' proof event(s)</div></div>'+statusPill(o.status)+'</article>';}).join("");
+    return '<div class="page-intro"><div><div class="page-kicker">DISTRIBUTOR & ROUTE ACCOUNTABILITY</div><h1>Delivery reports</h1><p>Print a daily delivery statement for each distributor or the complete Aquanic route.</p></div><div class="page-actions"><button class="primary" data-action="print-delivery-report">Print daily report</button></div></div><section class="surface"><div class="surface-head"><h3>Report filters</h3><div class="toolbar"><input class="date-filter" id="deliveryReportDate" type="date" value="'+esc(deliveryReportDate)+'"><select class="date-filter" id="deliveryReportDistributor">'+opts+'</select></div></div><div class="surface-body"><div class="stats-grid"><article class="metric-card"><div class="metric-label">Stops</div><div class="metric-value">'+rows.length+'</div><div class="metric-foot">Scheduled for this date</div></article><article class="metric-card"><div class="metric-label">Completed</div><div class="metric-value">'+delivered.length+'</div><div class="metric-foot">Delivered stops</div></article><article class="metric-card"><div class="metric-label">Jars delivered</div><div class="metric-value">'+qty+'</div><div class="metric-foot">Of '+ordered+' scheduled</div></article><article class="metric-card"><div class="metric-label">Pending</div><div class="metric-value">'+rows.filter(o=>!["Delivered","Cancelled"].includes(o.status)).length+'</div><div class="metric-foot">Awaiting completion</div></article></div><div class="list-stack">'+(cards||'<div class="empty-state"><strong>No deliveries for this filter</strong>Choose another date or distributor.</div>')+'</div></div></section>';
+  }
+  async function printDeliveryReport(){
+    const rows=deliveryReportRows(),events=deliveryEvents.filter(e=>rows.some(o=>o.id===e.order_id)),signed={};for(const e of events){if(e.photo_path){const {data}=await db.storage.from("fieldflow-private").createSignedUrl(e.photo_path,300);if(data?.signedUrl)signed[e.id]=data.signedUrl;}}
+    const title=deliveryReportDistributor==="all"?"All distributors":(distributorById(deliveryReportDistributor)?.name||"Distributor");
+    const table=rows.map(o=>{const c=customers.find(x=>x.id===o.business_id),d=distributorById(o.distributor_id),proof=events.filter(e=>e.order_id===o.id),latest=proof[proof.length-1],photo=latest&&signed[latest.id]?'<a href="'+esc(signed[latest.id])+'">View proof</a>':(latest?"Photo not attached":"—"),map=latest?.latitude!=null&&latest?.longitude!=null?'https://www.google.com/maps?q='+latest.latitude+','+latest.longitude:null;return '<tr><td>'+esc(c?.name||"Customer")+'<small>'+esc(c?.phone||"")+'</small></td><td>'+esc(d?.name||"Direct")+'</td><td>'+esc(c?.address||c?.city||"—")+'</td><td class="num">'+Number(o.quantity||0)+'</td><td class="num">'+Number(o.delivered_quantity||0)+'</td><td>'+esc(o.status)+'</td><td>'+esc(memberName(o.delivery_boy_id))+'</td><td>'+(latest?timeText(latest.created_at):"—")+'<br>'+photo+(map?'<br><a href="'+map+'">GPS location</a>':'')+'</td></tr>';}).join("");
+    const page='<!doctype html><html><head><meta charset="utf-8"><title>Aquanic daily delivery report</title><style>@page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}body{font:10px Arial,sans-serif;color:#252333;margin:0}.brand{font-size:13px;letter-spacing:2px;font-weight:900;color:#5f259f}.heading{display:flex;justify-content:space-between;border-bottom:2px solid #6b35a8;padding:8px 0 12px}.heading h1{font-size:21px;margin:5px 0}.muted{color:#777386;font-size:9px}table{width:100%;border-collapse:collapse;margin-top:18px}th{background:#f0ebf6;color:#5b4c6b;text-align:left}th,td{padding:8px 6px;border-bottom:1px solid #e6e3eb;vertical-align:top}td small{display:block;color:#777386;margin-top:3px}.num{text-align:right}.summary{display:flex;gap:22px;margin-top:15px}.summary b{font-size:13px}.footer{margin-top:20px;color:#777386;border-top:1px solid #e6e3eb;padding-top:8px;font-size:8px}</style></head><body><div class="brand">AQUANIC OFFICE</div><div class="heading"><div><h1>Daily delivery statement</h1><div class="muted">'+esc(title)+'</div></div><div class="muted">Delivery date<br><b>'+dateText(deliveryReportDate)+'</b><br>Printed '+dateText(today())+'</div></div><div class="summary"><span>Scheduled stops: <b>'+rows.length+'</b></span><span>Delivered stops: <b>'+rows.filter(o=>o.status==="Delivered").length+'</b></span><span>Jars delivered: <b>'+rows.reduce((n,o)=>n+Number(o.delivered_quantity||0),0)+'</b></span></div><table><thead><tr><th>Recipient / shop</th><th>Distributor</th><th>Delivery address</th><th class="num">Ordered</th><th class="num">Delivered</th><th>Status</th><th>Delivery person</th><th>Proof / GPS</th></tr></thead><tbody>'+table+'</tbody></table><div class="footer">Aquanic · Freshness in Every Drop · This statement is generated from delivery orders and recorded proof events.</div></body></html>';openPrintWindow(page);
+  }
+  function assignDeliveryForm(id){const o=orderById(id);if(!o)return;openModal("Assign delivery",'<form id="assignDeliveryForm" data-id="'+id+'" class="form-grid"><label class="wide">Delivery person<select name="delivery_boy_id">'+deliveryStaffOptions(o.delivery_boy_id||"")+'</select></label><label class="wide">Distributor / billing party<select name="distributor_id">'+distributorOptions(o.distributor_id||"")+'</select></label><label class="wide">Delivery date<input type="date" name="delivery_date" value="'+esc(o.delivery_date||o.order_date)+'" required></label><div class="wide modal-actions"><button type="button" class="outline-button" data-close>Cancel</button><button class="primary">Save assignment</button></div></form>');}
+  async function saveOrderAssignment(form){const id=form.dataset.id,v=Object.fromEntries(new FormData(form));const {error}=await db.from("water_orders").update({delivery_boy_id:v.delivery_boy_id||null,distributor_id:v.distributor_id||null,delivery_date:v.delivery_date}).eq("id",id).eq("organization_id",orgId);if(error)throw error;closeModal();await loadWorkspace();go("orders");notify("Delivery assignment updated.");}
+
+  function renderMore(){
+    const links=[["products","▦","Product catalogue","Manage items and sale prices"],["distributors","♧","Distributors","Manage wholesale billing parties"],["recurring","↻","Recurring deliveries","Set daily and weekly customer schedules"],["deliveryReports","⌖","Delivery reports","Daily distributor-wise delivery summaries"]];
+    if(currentUser?.email?.toLowerCase()===MASTER_EMAIL)links.push(["staff","♙","Team members","Add delivery people and office staff"]);
+    links.push(["reports","◷","Profit report","Review any date range"],["income","↗","Income register","Sales deposits and other revenue"],["expenses","↘","Expense register","Operating, recurring and asset costs"],["activity","⌁","Activity log","See who created recent records"]);
+    return '<div class="page-intro"><div><div class="page-kicker">MORE WORKSPACE TOOLS</div><h1>More tools</h1><p>Everything else you need to keep Aquanic organised.</p></div></div><div class="more-grid">'+links.map(x=>'<button class="more-link" data-page="'+x[0]+'"><span>'+x[1]+'</span><strong>'+x[2]+'</strong><small>'+x[3]+'</small></button>').join("")+'</div><section class="surface" style="margin-top:16px"><div class="surface-body"><div class="record-card"><div class="record-main"><div class="record-title">Delivery team portal</div><div class="record-meta">Separate PIN login · assigned jobs only · GPS and photo proof</div></div><a class="small-button" href="./delivery.html" target="_blank" rel="noopener">Open delivery.html ↗</a></div><div class="record-card" style="margin-top:10px"><div class="record-main"><div class="record-title">Signed in as '+esc(currentUser.user_metadata?.full_name||currentUser.email)+'</div><div class="record-meta">'+esc(role||"team")+' · Each new record is automatically tagged to your profile.</div></div><button class="small-button" data-action="change-pin">Change PIN</button></div></div></section>';
   }
 
   function renderProducts(){
@@ -428,7 +407,8 @@
     function canManageProducts(){return role==="admin"||role==="manager"||currentUser?.email?.toLowerCase()===MASTER_EMAIL;}
   function renderStaff(){
     if(currentUser?.email?.toLowerCase()!==MASTER_EMAIL)return '<section class="surface"><div class="surface-body"><div class="empty-state"><strong>Administrator access required</strong>Only the master account can add staff profiles.</div></div></section>';
-    return '<div class="page-intro"><div><div class="page-kicker">TEAM & ACCESS</div><h1>Team members</h1><p>Every customer, PO, sale and finance entry carries the creator’s colour.</p></div><div class="page-actions"><button class="primary" data-action="add-staff">＋ Add staff</button></div></div><section class="surface"><div class="surface-head"><h3>Active profiles</h3><small>'+staffDirectory.length+' members</small></div><div class="surface-body"><div class="list-stack">'+staffDirectory.map(u=>'<article class="record-card"'+creatorStyle(u.id)+'><span class="staff-avatar" style="background:linear-gradient(145deg,'+memberColor(u.id)+',#1b6683)">'+esc((u.name||"?").slice(0,1).toUpperCase())+'</span><div class="record-main"><div class="record-title">'+esc(u.name)+'</div><div class="record-meta">'+esc(u.role==="admin"?"Administrator":"Team member")+' · '+creatorTag(u.id)+'</div></div></article>').join("")+'</div></div></section>';
+    const roleName={admin:"Administrator",manager:"Manager",sales:"Sales",accounts:"Accounts",delivery:"Delivery person"};
+    return '<div class="page-intro"><div><div class="page-kicker">TEAM & ACCESS</div><h1>Team members</h1><p>Assign a role to each team member. Delivery staff use the separate delivery portal.</p></div><div class="page-actions"><button class="primary" data-action="add-staff">＋ Add staff</button></div></div><section class="surface"><div class="surface-head"><h3>Active profiles</h3><small>'+staffDirectory.length+' members</small></div><div class="surface-body"><div class="list-stack">'+staffDirectory.map(u=>'<article class="record-card"'+creatorStyle(u.id)+'><span class="staff-avatar" style="background:linear-gradient(145deg,'+memberColor(u.id)+',#6b35a8)">'+esc((u.name||"?").slice(0,1).toUpperCase())+'</span><div class="record-main"><div class="record-title">'+esc(u.name)+'</div><div class="record-meta">'+esc(roleName[u.role]||"Team member")+' · '+creatorTag(u.id)+'</div></div>'+(u.role==="delivery"?'<a class="small-button" href="./delivery.html" target="_blank" rel="noopener">Delivery portal</a>':'')+'</article>').join("")+'</div></div></section>';
   }
   function renderActivity(){
     return '<div class="page-intro"><div><div class="page-kicker">ACTIVITY & ACCOUNTABILITY</div><h1>Activity log</h1><p>See recent changes and who recorded them across your Aquanic workspace.</p></div></div><section class="surface"><div class="surface-head"><h3>Recent activity</h3><small>Latest 150 records</small></div><div class="surface-body"><div id="activityContent" class="list-stack"><div class="empty-state">Loading activity…</div></div></div></section>';
@@ -470,10 +450,9 @@
     };
   }
   function poForm(){
-    if(!customers.length){notify("Add a customer before creating a PO.",true);customerForm();return;}
-    openModal("Create purchase order",'<form id="poForm" class="form-grid"><label class="wide">Customer<select name="business_id" required>'+customerOptions()+'</select></label><label>PO date<input name="order_date" type="date" value="'+today()+'" required></label><label>Quantity (jars)<input name="quantity" type="number" min="1" step="1" value="1" required></label><label>Price per jar (₹)<input name="unit_price" type="number" min="0" step=".01" value="50" required></label><label>Initial deposit (₹)<input name="deposit" type="number" min="0" step=".01" value="0"></label><label>Payment method<select name="method"><option>Cash</option><option>UPI</option><option>Bank transfer</option><option>Card</option></select></label><label class="wide">Delivery note<input name="delivery_note" placeholder="Optional note"></label><div class="wide form-total"><span>PO TOTAL</span><strong id="poTotal">₹50</strong></div><div class="wide modal-actions"><button type="button" class="outline-button" data-close>Cancel</button><button class="primary">Save PO</button></div></form>');
-    const update=()=>{$("#poTotal").textContent=money(Number($("#poForm [name=quantity]").value||0)*Number($("#poForm [name=unit_price]").value||0));};
-    $("#poForm [name=quantity]").oninput=update;$("#poForm [name=unit_price]").oninput=update;update();
+    if(!customers.length){notify("Add a customer before creating an order.",true);customerForm();return;}
+    openModal("Create customer order",'<form id="poForm" class="form-grid"><label class="wide">Delivery customer / shop<select name="business_id" required>'+customerOptions()+'</select></label><label class="wide">Distributor / billing party<select name="distributor_id">'+distributorOptions()+'</select><small>Leave blank when Aquanic bills the delivery customer directly.</small></label><label>Order date<input name="order_date" type="date" value="'+today()+'" required></label><label>Delivery date<input name="delivery_date" type="date" value="'+today()+'" required></label><label>Assign delivery person<select name="delivery_boy_id">'+deliveryStaffOptions()+'</select></label><label>Product (optional)<select name="product_id">'+productOptions()+'</select></label><label>Quantity (jars)<input name="quantity" type="number" min="1" step="1" value="1" required></label><label>Price per jar (₹)<input name="unit_price" type="number" min="0" step=".01" value="50" required></label><label>Tax %<input name="tax_rate" type="number" min="0" max="100" step=".01" value="0"></label><label>Initial deposit (₹)<input name="deposit" type="number" min="0" step=".01" value="0"></label><label>Payment method<select name="method"><option>Cash</option><option>UPI</option><option>Bank transfer</option><option>Card</option></select></label><label class="wide">Delivery note<input name="delivery_note" placeholder="Optional instructions for the delivery person"></label><div class="wide form-total"><span>ORDER TOTAL</span><strong id="poTotal">₹50</strong></div><div class="wide modal-actions"><button type="button" class="outline-button" data-close>Cancel</button><button class="primary">Save order</button></div></form>');
+    const update=()=>{const q=Number($("#poForm [name=quantity]").value||0),p=Number($("#poForm [name=unit_price]").value||0),t=Number($("#poForm [name=tax_rate]").value||0);$("#poTotal").textContent=money(q*p*(1+t/100));};["quantity","unit_price","tax_rate"].forEach(n=>$("#poForm [name="+n+"]").oninput=update);update();
   }
   function saleLineHtml(){
     return '<div class="sale-line"><label>Product<select name="product_id" required><option value="">Choose product</option>'+products.map(p=>'<option value="'+p.id+'">'+esc(p.name)+' · '+money(p.price)+'</option>').join("")+'</select></label><label>Qty<input name="quantity" type="number" min=".01" step=".01" value="1" required></label><label>Rate ₹<input name="unit_price" type="number" min="0" step=".01" value="0" required></label><label>Tax %<input name="tax_rate" type="number" min="0" max="100" step=".01" value="0" required></label><button type="button" class="line-remove" data-action="remove-sale-line">×</button></div>';
@@ -552,7 +531,7 @@
 
     function staffForm(){
     if(currentUser?.email?.toLowerCase()!==MASTER_EMAIL){notify("Only the master administrator can add staff.",true);return;}
-    openModal("Add team member",'<form id="staffForm" class="form-grid"><label class="wide">Full name<input name="name" required minlength="2"></label><label class="wide">Login email<input name="email" type="email" required></label><label class="wide">Temporary PIN / password<input name="temporaryPin" type="password" minlength="6" required><small>They must change this on first sign-in.</small></label><div class="wide modal-actions"><button type="button" class="outline-button" data-close>Cancel</button><button class="primary">Create staff profile</button></div></form>');
+    openModal("Add team member",'<form id="staffForm" class="form-grid"><label class="wide">Full name<input name="name" required minlength="2"></label><label class="wide">Login email<input name="email" type="email" required></label><label>Access role<select name="role"><option value="sales">Sales staff</option><option value="manager">Manager</option><option value="accounts">Accounts</option><option value="delivery">Delivery person</option></select></label><label>Temporary PIN / password<input name="temporaryPin" type="password" minlength="6" required><small>They must change this on first sign-in.</small></label><div class="wide modal-actions"><button type="button" class="outline-button" data-close>Cancel</button><button class="primary">Create staff profile</button></div></form>');
   }
 
   function showCustomer(id){
@@ -580,20 +559,14 @@
     closeModal();notify("Customer saved and assigned to "+memberName(currentUser.id)+".");await loadWorkspace();go("customers");
   }
   async function savePO(form){
-    const v=Object.fromEntries(new FormData(form)),q=Number(v.quantity),price=Number(v.unit_price),deposit=Number(v.deposit||0);
-    if(!v.business_id)throw new Error("Choose a customer.");
-    if(!Number.isInteger(q)||q<1||price<0)throw new Error("Enter a valid quantity and price.");
-    if(deposit>q*price)throw new Error("Deposit cannot exceed the PO total.");
-    if(orders.some(x=>x.business_id===v.business_id&&x.order_date===v.order_date))throw new Error("This customer already has a PO on that date. Choose another date or review the existing PO.");
-    const payload={organization_id:orgId,business_id:v.business_id,order_date:v.order_date,quantity:q,unit_price:price,status:"Pending",delivery_note:v.delivery_note||null,created_by:currentUser.id};
+    const v=Object.fromEntries(new FormData(form)),q=Number(v.quantity),price=Number(v.unit_price),tax=Number(v.tax_rate||0),deposit=Number(v.deposit||0);
+    if(!v.business_id)throw new Error("Choose the delivery customer.");if(!Number.isInteger(q)||q<1||price<0||tax<0||tax>100)throw new Error("Enter a valid quantity, rate and tax.");
+    const total=Math.round(q*price*(1+tax/100)*100)/100;if(deposit>total)throw new Error("Initial deposit cannot exceed the order total.");
+    if(orders.some(x=>x.business_id===v.business_id&&x.order_date===v.order_date))throw new Error("This customer already has an order on that order date. Review the existing order first.");
+    const payload={organization_id:orgId,business_id:v.business_id,distributor_id:v.distributor_id||null,delivery_boy_id:v.delivery_boy_id||null,product_id:v.product_id||null,tax_rate:tax,order_date:v.order_date,delivery_date:v.delivery_date||v.order_date,quantity:q,unit_price:price,total,collected_amount:0,status:"Pending",delivery_note:v.delivery_note||null,created_by:currentUser.id};
     const {data,error}=await db.from("water_orders").insert(payload).select().single();if(error)throw error;
-    let paymentError=null;
-    if(deposit>0){
-      const {error:pe}=await db.from("water_collections").insert({organization_id:orgId,business_id:v.business_id,order_id:data.id,amount:deposit,method:v.method||"Cash",notes:"Initial PO deposit",created_by:currentUser.id});
-      paymentError=pe;
-    }
-    closeModal();await loadWorkspace();go("orders");
-    if(paymentError)notify("PO saved, but deposit failed: "+paymentError.message,true);else notify(deposit>0?"PO and initial deposit saved.":"Purchase order saved.");
+    let paymentError=null;if(deposit>0){const {error:pe}=await db.from("water_collections").insert({organization_id:orgId,business_id:v.distributor_id||v.business_id,order_id:data.id,amount:deposit,method:v.method||"Cash",notes:"Initial order deposit",created_by:currentUser.id});paymentError=pe;}
+    closeModal();await loadWorkspace();go("orders");if(paymentError)notify("Order saved, but the initial payment failed: "+paymentError.message,true);else notify(deposit>0?"Order and initial payment saved.":"Customer order saved and ready for delivery.");
   }
   async function saveSale(form){
     const v=Object.fromEntries(new FormData(form)),rows=$$("#saleLines .sale-line");
@@ -612,8 +585,8 @@
   async function savePoDeposit(form){
     const id=form.dataset.id,o=orderById(id),v=Object.fromEntries(new FormData(form)),amount=Number(v.amount);
     if(!o||!(amount>0)||amount>Number(o.total??Number(o.quantity||0)*Number(o.unit_price||0))-Number(o.collected_amount||0))throw new Error("Enter an amount within the outstanding balance.");
-    const {error}=await db.from("water_collections").insert({organization_id:orgId,business_id:o.business_id,order_id:o.id,amount,method:v.method||"Cash",reference:v.reference||null,notes:"PO deposit",created_by:currentUser.id});
-    if(error)throw error;closeModal();await loadWorkspace();incomeTab="deposits";go("income");notify("PO deposit recorded.");
+    const {error}=await db.from("water_collections").insert({organization_id:orgId,business_id:o.distributor_id||o.business_id,order_id:o.id,amount,method:v.method||"Cash",reference:v.reference||null,notes:"Customer order deposit",created_by:currentUser.id});
+    if(error)throw error;closeModal();await loadWorkspace();incomeTab="deposits";go("income");notify("Payment recorded against the billing party.");
   }
   async function saveSaleDeposit(form){
     const id=form.dataset.id,v=Object.fromEntries(new FormData(form)),amount=Number(v.amount),s=saleById(id);
@@ -654,48 +627,25 @@
     closeModal();await loadStaffDirectory();go("staff");notify("Staff profile created. They can now select their name and sign in.");
   }
   async function handleAction(action,id,el){
-    if(action==="add-customer"){customerForm();return;}
-    if(action==="add-po"){poForm();return;}
-    if(action==="add-sale"){saleForm();return;}
-    if(action==="quick-pos-product"){saleForm(id);return;}
-    if(action==="pos-add-product"){posAddProduct(id);return;}
-    if(action==="sales-view"){salesShowAll=id==="all";go("sales");return;}
-    if(action==="orders-view"){ordersShowAll=id==="all";go("orders");return;}
-    if(action==="print-receipt-58"){printReceipt(id,58);return;}
-    if(action==="print-receipt-80"){printReceipt(id,80);return;}
-    if(action==="customer-ledger"){showCustomerLedger(id);return;}
+    if(action==="add-customer"){customerForm();return;}if(action==="add-po"){poForm();return;}if(action==="add-sale"){saleForm();return;}if(action==="quick-pos-product"){saleForm(id);return;}if(action==="pos-add-product"){posAddProduct(id);return;}
+    if(action==="sales-view"){salesShowAll=id==="all";go("sales");return;}if(action==="orders-view"){ordersShowAll=id==="all";go("orders");return;}
+    if(action==="print-receipt-58"){printReceipt(id,58);return;}if(action==="print-receipt-80"){printReceipt(id,80);return;}
+    if(action==="customer-ledger"||action==="distributor-ledger"){showCustomerLedger(id);return;}
     if(action==="filter-customer-ledger"){const f=$("#customerLedgerFrom")?.value||"",t=$("#customerLedgerTo")?.value||today();if(!f||!t||f>t){notify("Choose a valid ledger date range.",true);return;}showCustomerLedger(id,f,t);return;}
     if(action==="print-customer-ledger"){const f=$("#customerLedgerFrom")?.value||"",t=$("#customerLedgerTo")?.value||today();if(!f||!t||f>t){notify("Choose a valid ledger date range.",true);return;}printCustomerLedger(id,f,t);return;}
     if(action==="print-report"){const f=$("#reportFrom")?.value||reportFrom,t=$("#reportTo")?.value||reportTo;if(f&&t&&f<=t){reportFrom=f;reportTo=t;reportCustomer=$("#reportCustomer")?.value||"all";}printReceivablesReport();return;}
-    if(action==="add-expense"){await expenseForm();return;}
-    if(action==="add-income"){await incomeForm();return;}
-    if(action==="add-product"){productForm();return;}
-    if(action==="add-staff"){staffForm();return;}
-    if(action==="change-pin"){$("#changePin").click();return;}
-    if(action==="add-sale-line"){$("#saleLines").insertAdjacentHTML("beforeend",saleLineHtml());saleTotal();return;}
-    if(action==="remove-sale-line"){const row=el.closest(".sale-line");if($$("#saleLines .sale-line").length>1)row.remove();else row.querySelectorAll("input").forEach(x=>x.value=x.name==="quantity"?"1":"0");saleTotal();return;}
-    if(action==="po-deposit"){await poDepositForm(id);return;}
-    if(action==="sale-deposit"){await saleDepositForm(id);return;}
-    if(action==="po-detail"){showPoDetail(id);return;}
-    if(action==="sale-detail"){showSaleDetail(id);return;}
-    if(action==="customer-po"){closeModal();poForm();$("#poForm [name=business_id]").value=id;return;}
-    if(action==="po-status"){
-      const {error}=await db.from("water_orders").update({status:el.dataset.status,updated_at:new Date().toISOString()}).eq("id",id).eq("organization_id",orgId);
-      if(error)throw error;closeModal();await loadWorkspace();go("orders");notify("PO status updated.");return;
-    }
-    if(action==="po-delivered"){
-      const {error}=await db.rpc("fieldflow_complete_water",{p_order:id,p_returned:0,p_notes:"Marked delivered from Aquanic Office"});
-      if(error)throw error;closeModal();await loadWorkspace();go("orders");notify("PO marked delivered.");return;
-    }
+    if(action==="add-expense"){await expenseForm();return;}if(action==="add-income"){await incomeForm();return;}if(action==="add-product"){productForm();return;}if(action==="add-staff"){staffForm();return;}if(action==="add-distributor"){distributorForm();return;}if(action==="add-recurring"){waterPlanForm();return;}if(action==="change-pin"){$("#changePin").click();return;}
+    if(action==="add-sale-line"){$("#saleLines").insertAdjacentHTML("beforeend",saleLineHtml());saleTotal();return;}if(action==="remove-sale-line"){const row=el.closest(".sale-line");if($$("#saleLines .sale-line").length>1)row.remove();else row.querySelectorAll("input").forEach(x=>x.value=x.name==="quantity"?"1":"0");saleTotal();return;}
+    if(action==="po-deposit"){await poDepositForm(id);return;}if(action==="sale-deposit"){await saleDepositForm(id);return;}if(action==="po-detail"){showPoDetail(id);return;}if(action==="sale-detail"){showSaleDetail(id);return;}if(action==="assign-delivery"){assignDeliveryForm(id);return;}
+    if(action==="po-status"){const {error}=await db.from("water_orders").update({status:el.dataset.status,updated_at:new Date().toISOString()}).eq("id",id).eq("organization_id",orgId);if(error)throw error;closeModal();await loadWorkspace();go("orders");notify("Order status updated.");return;}
+    if(action==="po-delivered"){const o=orderById(id);if(!o)throw new Error("Order not found.");const remaining=Math.max(0,Number(o.quantity||0)-Number(o.delivered_quantity||0));if(!remaining)throw new Error("This order is already fully delivered.");const {error}=await db.rpc("fieldflow_delivery_complete",{p_order:id,p_quantity:remaining,p_returned:0,p_lat:null,p_lng:null,p_photo_path:null,p_note:"Marked delivered by office"});if(error)throw error;closeModal();await loadWorkspace();go("orders");notify("Delivery completed and the linked sales bill was created.");return;}
+    if(action==="toggle-water-plan"){const {error}=await db.from("water_plans").update({active:el.dataset.active==="true",updated_at:new Date().toISOString()}).eq("id",id).eq("organization_id",orgId);if(error)throw error;await loadWorkspace();go("recurring");notify(el.dataset.active==="true"?"Recurring plan resumed.":"Recurring plan paused.");return;}
+    if(action==="generate-recurring"){const {data,error}=await db.rpc("fieldflow_generate_water_orders",{p_date:today()});if(error)throw error;await loadWorkspace();go("orders");notify((Number(data)||0)+" recurring order(s) generated for today.");return;}
+    if(action==="print-delivery-report"){await printDeliveryReport();return;}
     if(action==="income-tab"){incomeTab=id;go("income");return;}
-    if(action==="filter-pos"){poFrom=$("#poFrom")?.value||"";poTo=$("#poTo")?.value||"";if(poFrom&&poTo&&poFrom>poTo){notify("Choose a valid PO date range.",true);return;}go("orders");return;}
-    if(action==="clear-po-filter"){poFrom="";poTo="";go("orders");return;}
-    if(action==="apply-report"){
-      const f=$("#reportFrom").value,t=$("#reportTo").value;if(!f||!t||f>t){notify("Choose a valid date range.",true);return;}
-      reportFrom=f;reportTo=t;reportCustomer=$("#reportCustomer")?.value||"all";go("reports");return;
-    }
-    if(action==="export-report"){exportReport();return;}
-    if(action==="repeat-expense"){await repeatExpense(id);return;}
+    if(action==="filter-pos"){poFrom=$("#poFrom")?.value||"";poTo=$("#poTo")?.value||"";if(poFrom&&poTo&&poFrom>poTo){notify("Choose a valid PO date range.",true);return;}go("orders");return;}if(action==="clear-po-filter"){poFrom="";poTo="";go("orders");return;}
+    if(action==="apply-report"){const f=$("#reportFrom").value,t=$("#reportTo").value;if(!f||!t||f>t){notify("Choose a valid date range.",true);return;}reportFrom=f;reportTo=t;reportCustomer=$("#reportCustomer")?.value||"all";go("reports");return;}
+    if(action==="export-report"){exportReport();return;}if(action==="repeat-expense"){await repeatExpense(id);return;}
   }
 
   function exportReport(){
@@ -720,6 +670,8 @@
   document.addEventListener("change",ev=>{
     if(ev.target.id==="expenseFilter"){expenseFilter=ev.target.value;go("expenses");}
     if(ev.target.id==="reportCustomer"){reportCustomer=ev.target.value||"all";}
+    if(ev.target.id==="deliveryReportDate"){deliveryReportDate=ev.target.value||today();go("deliveryReports");}
+    if(ev.target.id==="deliveryReportDistributor"){deliveryReportDistributor=ev.target.value||"all";go("deliveryReports");}
     if(ev.target.closest("#saleLines")&&ev.target.name==="product_id"){
       const p=products.find(x=>x.id===ev.target.value),row=ev.target.closest(".sale-line");
       if(p){row.querySelector('[name=unit_price]').value=p.price;row.querySelector('[name=tax_rate]').value=p.tax_rate||0;}saleTotal();
@@ -736,7 +688,10 @@
       expenseForm:()=>saveFinance(form,"expense"),
       incomeForm:()=>saveFinance(form,"income"),
       productForm:()=>saveProduct(form),
-      staffForm:()=>saveStaff(form)
+      staffForm:()=>saveStaff(form),
+      distributorForm:()=>saveDistributor(form),
+      waterPlanForm:()=>saveWaterPlan(form),
+      assignDeliveryForm:()=>saveOrderAssignment(form)
     };
     if(form.id==="changePinForm"){
       ev.preventDefault();const v=Object.fromEntries(new FormData(form));if(v.pin!==v.confirm){notify("PIN entries do not match.",true);return;}
