@@ -410,3 +410,80 @@ td strong{color:#282536}
 .auth-card .selected-staff{color:#5f259f!important}
 .auth-card .staff-option{background:#fff!important;border:1px solid #ebe8f0!important;color:#282536!important}
 .auth-card .staff-option:hover{background:#f8f4fb!important;border-color:#d7c5e6!important}
+
+/* Aquanic Office — native-feeling mobile app refinement */
+:root{--app-ink:#202a3a;--app-muted:#7d8999;--app-line:#e9edf2;--app-bg:#f5f7fa;--app-accent:#6335a0}
+html,body{background:var(--app-bg);color:var(--app-ink)}
+button,a{-webkit-tap-highlight-color:transparent}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #8d6bc633;outline-offset:2px}
+@media(max-width:760px){
+  body{background:#f5f6f9}
+  #appView.app-shell{min-height:100dvh;background:#f5f6f9}
+  #appView .sidebar{display:none!important}
+  #appView .main{margin:0!important;min-height:100dvh;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+  #appView .topbar{height:58px;min-height:58px;padding:0 16px!important;background:rgba(255,255,255,.96);border-bottom:1px solid #eceef2;box-shadow:none;backdrop-filter:blur(14px);position:sticky;top:0;z-index:30}
+  #appView .topbar .eyebrow,.topbar .online-pill,#topUserChip{display:none!important}
+  #appView .topbar h2{font-size:18px!important;font-weight:800;letter-spacing:-.45px;color:#202a3a}
+  #appView .content{padding:17px 13px calc(22px + env(safe-area-inset-bottom))!important;max-width:100%;width:100%}
+  #appView .page-intro{display:flex;align-items:center;gap:10px;margin:0 1px 15px;flex-wrap:wrap}
+  #appView .page-intro>div:first-child{min-width:0;flex:1}
+  #appView .page-intro .page-kicker{font-size:9px;letter-spacing:.12em;margin-bottom:4px}
+  #appView .page-intro h1{font-size:21px;line-height:1.18;letter-spacing:-.65px}
+  #appView .page-intro p{font-size:11px;line-height:1.45;margin-top:4px;color:#8791a0}
+  #appView .page-actions{display:flex;gap:7px;flex-wrap:wrap}
+  #appView .page-actions button{min-height:39px;padding:9px 12px;border-radius:11px;font-size:11px}
+  #appView .stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:9px!important;margin:12px 0 14px}
+  #appView .metric-card{min-width:0;padding:13px!important;border-radius:14px!important;box-shadow:0 2px 9px #1b24300a!important;border:1px solid #eceff3!important}
+  #appView .metric-label{font-size:10px;line-height:1.35;color:#7e8998}
+  #appView .metric-value{font-size:20px!important;line-height:1.2;margin:7px 0 4px;letter-spacing:-.5px;overflow-wrap:anywhere}
+  #appView .metric-foot{font-size:9px;line-height:1.35;color:#9aa3af}
+  #appView .surface{border:1px solid #e9edf2!important;border-radius:15px!important;box-shadow:0 2px 12px #202a3a08!important;margin-bottom:12px;overflow:hidden}
+  #appView .surface-head{padding:13px 14px!important;min-height:unset;align-items:center;gap:8px}
+  #appView .surface-head h3{font-size:13px!important;font-weight:800}
+  #appView .surface-head small{font-size:9px;color:#8d97a5}
+  #appView .surface-body{padding:11px!important}
+  #appView .record-card,#appView .transaction-card{padding:12px!important;border-radius:12px!important;gap:9px;box-shadow:none!important}
+  #appView .record-title,#appView .transaction-heading strong{font-size:12px}
+  #appView .record-meta,#appView .transaction-heading small{font-size:10px;line-height:1.45}
+  #appView .record-amount{font-size:13px;white-space:nowrap}
+  #appView .list-stack,#appView .transaction-grid{gap:8px}
+  #appView .toolbar{gap:6px;flex-wrap:wrap}
+  #appView .search-box,#appView .date-filter,#appView .toolbar select{min-width:0;max-width:100%;height:39px;font-size:14px!important;border-radius:10px}
+  #appView .quick-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  #appView .quick-action{min-width:0;padding:12px!important;border:1px solid #edf0f4;border-radius:12px;background:#fff}
+  #appView .quick-action strong{font-size:11px}
+  #appView .quick-action small{font-size:9px;line-height:1.35}
+  #appView .hero-panel{padding:18px!important;border-radius:17px!important;min-height:unset!important;margin-bottom:13px}
+  #appView .hero-copy h1{font-size:27px!important;line-height:1.12}
+  #appView .hero-copy p{font-size:11px;line-height:1.5}
+  #appView .hero-illustration{display:none!important}
+  #appView .hero-floating{position:static!important;margin-top:13px;max-width:100%;padding:10px 12px!important}
+  #appView .mobile-nav{display:flex!important;position:fixed;inset:auto 0 0;z-index:45;height:calc(64px + env(safe-area-inset-bottom));padding:5px 5px env(safe-area-inset-bottom);background:rgba(255,255,255,.97);border-top:1px solid #e9edf2;box-shadow:0 -5px 18px #17243a0b;backdrop-filter:blur(16px);justify-content:space-around;gap:2px}
+  #appView .mobile-nav button{flex:1;min-width:0;min-height:52px;border:0;border-radius:11px;background:transparent;color:#8b95a3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:9px;font-weight:650}
+  #appView .mobile-nav button span:first-child{font-size:19px;line-height:1.1}
+  #appView .mobile-nav button.active{background:#f2edf8;color:#60359a;font-weight:850}
+  #appView .mobile-nav button.active span:first-child{transform:translateY(-1px)}
+  #modal.modal-backdrop{align-items:end!important;justify-content:center!important;padding:0!important;background:#11182766!important;backdrop-filter:blur(3px)}
+  #modal .modal-card{width:100%!important;max-width:100%!important;max-height:92dvh!important;border-radius:20px 20px 0 0!important;padding-bottom:calc(16px + env(safe-area-inset-bottom))!important;box-shadow:0 -12px 45px #11182720!important}
+  #modal .modal-grabber{display:block!important;width:38px;height:4px;border-radius:9px;background:#d8dce3;margin:8px auto 3px}
+  #modal .modal-head{padding:12px 17px!important}
+  #modal .modal-body{padding:13px 15px 22px!important;overflow:auto}
+  #appView .pos-product-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important}
+  #appView .pos-product-tile{min-width:0;border-radius:12px!important}
+  #appView .transaction-summary{gap:8px;flex-wrap:wrap}
+  #appView .transaction-summary span{font-size:9px}
+  #appView .transaction-actions{gap:5px;flex-wrap:wrap}
+  #appView .small-button,#appView .outline-button{min-height:36px;border-radius:10px;padding:8px 10px;font-size:10px}
+  #appView .primary{min-height:40px;border-radius:11px}
+  #appView .form-grid{grid-template-columns:1fr!important;gap:11px!important}
+  #appView .form-grid .wide{grid-column:1!important}
+  #appView input,#appView select,#appView textarea,#modal input,#modal select,#modal textarea{font-size:16px!important;min-height:42px}
+  #appView .table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+}
+@media(max-width:390px){
+  #appView .content{padding-left:10px!important;padding-right:10px!important}
+  #appView .metric-card{padding:11px!important}
+  #appView .metric-value{font-size:18px!important}
+  #appView .pos-product-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  #appView .page-intro h1{font-size:19px}
+}
