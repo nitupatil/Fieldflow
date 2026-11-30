@@ -401,3 +401,12 @@ td strong{color:#282536}
 .delivery-auth[hidden],.delivery-app[hidden],.delivery-login-form[hidden]{display:none!important}
 
 .delivery-login-link{display:block;margin-top:12px;text-align:center;color:#6b35a8;text-decoration:none;font-size:11px;font-weight:750}.delivery-login-link:hover{text-decoration:underline}
+
+.auth-visual{display:none!important}
+.auth-foot{color:#918b9b!important;border-top:1px solid #efedf3!important}
+.auth-card .link{color:#6b35a8!important}
+.auth-card .secure-pill{background:#eef8f3!important;color:#16845b!important;border-color:#d8eee3!important}
+.auth-card label{color:#625d6e!important}
+.auth-card .selected-staff{color:#5f259f!important}
+.auth-card .staff-option{background:#fff!important;border:1px solid #ebe8f0!important;color:#282536!important}
+.auth-card .staff-option:hover{background:#f8f4fb!important;border-color:#d7c5e6!important}
