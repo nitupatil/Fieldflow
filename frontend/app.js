@@ -195,6 +195,7 @@
     authScreen.classList.add("auth-hidden");
     notify("Connected securely to Aquanic workspace.");
     setPage("dashboard");
+    await loadDashboardData();
   }
   $("#loginForm").addEventListener("submit",async e=>{
     e.preventDefault();
