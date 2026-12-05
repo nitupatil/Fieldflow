@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\ProductController;
 use App\Http\Controllers\Api\V1\SupplierController;
 use App\Http\Controllers\Api\V1\PurchaseOrderController;
 use App\Http\Controllers\Api\V1\OrderController;
+use App\Http\Controllers\Api\V1\JarController;
 use Illuminate\Support\Facades\Route;
 Route::prefix('v1')->group(function (): void {
     Route::post('/auth/login',[AuthController::class,'login'])->middleware('throttle:login');
@@ -39,5 +40,10 @@ Route::prefix('v1')->group(function (): void {
         Route::get('/orders/{order}',[OrderController::class,'show'])->middleware('permission:orders.view');
         Route::post('/orders/{order}/confirm',[OrderController::class,'confirm'])->middleware('permission:orders.confirm');
         Route::post('/orders/{order}/cancel',[OrderController::class,'cancel'])->middleware('permission:orders.cancel');
+
+        Route::get('/jars/types',[JarController::class,'types'])->middleware('permission:jars.view');
+        Route::get('/jars/balances',[JarController::class,'balances'])->middleware('permission:jars.view');
+        Route::get('/jars/movements',[JarController::class,'movements'])->middleware('permission:jars.view');
+        Route::post('/jars/transfers',[JarController::class,'transfer'])->middleware('permission:jars.transfer');
     });
 });
