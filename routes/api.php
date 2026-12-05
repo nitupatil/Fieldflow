@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\CustomerProductPriceController;
 use App\Http\Controllers\Api\V1\ProductController;
 use App\Http\Controllers\Api\V1\SupplierController;
 use App\Http\Controllers\Api\V1\PurchaseOrderController;
+use App\Http\Controllers\Api\V1\OrderController;
 use Illuminate\Support\Facades\Route;
 Route::prefix('v1')->group(function (): void {
     Route::post('/auth/login',[AuthController::class,'login'])->middleware('throttle:login');
@@ -32,5 +33,11 @@ Route::prefix('v1')->group(function (): void {
         Route::get('/purchases/orders/{purchaseOrder}',[PurchaseOrderController::class,'show'])->middleware('permission:purchases.view');
         Route::post('/purchases/orders/{purchaseOrder}/approve',[PurchaseOrderController::class,'approve'])->middleware('permission:purchases.create');
         Route::post('/purchases/orders/{purchaseOrder}/receipts',[PurchaseOrderController::class,'receive'])->middleware('permission:purchases.receive');
+
+        Route::get('/orders',[OrderController::class,'index'])->middleware('permission:orders.view');
+        Route::post('/orders',[OrderController::class,'store'])->middleware('permission:orders.create');
+        Route::get('/orders/{order}',[OrderController::class,'show'])->middleware('permission:orders.view');
+        Route::post('/orders/{order}/confirm',[OrderController::class,'confirm'])->middleware('permission:orders.confirm');
+        Route::post('/orders/{order}/cancel',[OrderController::class,'cancel'])->middleware('permission:orders.cancel');
     });
 });
