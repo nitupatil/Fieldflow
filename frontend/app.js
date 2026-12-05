@@ -1,0 +1,104 @@
+(() => {
+  const config = window.FIELDFLOW_CONFIG || {apiBaseUrl:"",previewMode:true};
+  const $ = (s,root=document) => root.querySelector(s);
+  const $$ = (s,root=document) => [...root.querySelectorAll(s)];
+  const content = $("#pageContent");
+  const toast = $("#toast");
+  const modal = $("#modalBackdrop");
+  let activePage = "dashboard";
+  let toastTimer;
+  const moduleInfo = {
+    orders:["Orders","Manage incoming orders, confirmations, fulfilment and cancellations."],
+    pos:["Point of sale","Create counter sales, build a bill and record customer orders."],
+    customers:["Customers","Customer directory, contact details, delivery addresses and account history."],
+    leads:["Leads","Capture enquiries, follow up and convert prospects into customers."],
+    delivery:["Delivery","Plan delivery runs, assign staff and track completion and collections."],
+    inventory:["Inventory & jars","Warehouse stock, reusable jar custody, movements and reconciliation."],
+    products:["Products & pricing","Manage your product catalogue, units, taxes and customer-specific pricing."],
+    suppliers:["Suppliers & purchases","Supplier directory, purchase orders, approvals and goods receipts."],
+    accounts:["Accounts","Payments, receipts, expenses, vouchers, ledgers and reconciliation."],
+    reports:["Reports","Operational, sales, inventory and financial performance reports."],
+    staff:["Staff & permissions","Manage team members, roles and module-level permissions."],
+    settings:["Settings","Workspace profile, financial year, preferences and integrations."]
+  };
+  const demoRows = {
+    orders:[["AQ-2612-00128","Rahul Kulkarni","08 Dec 2026","₹450","Delivered"],["AQ-2612-00127","Shweta Patil","08 Dec 2026","₹300","Out for delivery"],["AQ-2612-00126","Akash More","08 Dec 2026","₹600","Pending"],["AQ-2612-00125","Priya Joshi","07 Dec 2026","₹150","Delivered"]],
+    customers:[["CUS-000846","Rahul Kulkarni","98765 43210","Kothrud, Pune","Active"],["CUS-000845","Shweta Patil","98220 12345","Bavdhan, Pune","Active"],["CUS-000844","Akash More","98900 11223","Baner, Pune","Active"],["CUS-000843","Priya Joshi","97654 32109","Aundh, Pune","Active"]],
+    products:[["AQ-W20","Aquanic Water Jar 20L","Jar","₹50","Active"],["AQ-J20","Reusable Jar Deposit","Piece","₹150","Active"],["AQ-W05","Aquanic Water 5L","Bottle","₹35","Active"]],
+    leads:[["LD-00128","Meera Deshmukh","98901 23456","Pashan","New"],["LD-00127","Sai Residency","98220 99887","Bavdhan","Follow-up"],["LD-00126","Om Enterprises","97654 45678","Baner","Qualified"]],
+    delivery:[["RUN-0261","Rahul Kulkarni","Kothrud · 3 jars","Ramesh","Out for delivery"],["RUN-0260","Shweta Patil","Bavdhan · 2 jars","Sagar","Assigned"],["RUN-0259","Priya Joshi","Aundh · 1 jar","Ramesh","Completed"]],
+    suppliers:[["SUP-00012","ClearDrop Water Supply","98220 11111","Pune","Active"],["SUP-00011","Aqua Packaging Co.","98220 22222","Pimpri","Active"]]
+  };
+  function notify(message){toast.textContent=message;toast.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove("show"),2800)}
+  function titleCase(s){return s.replace(/\b\w/g,c=>c.toUpperCase())}
+  function setPage(page){
+    if(page!=="dashboard"&&!moduleInfo[page])return;
+    activePage=page;
+    $$(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
+    $("#crumbTitle").textContent=page==="dashboard"?"Dashboard":moduleInfo[page][0];
+    if(page==="dashboard"){location.hash="";renderDashboard();return}
+    location.hash=page;
+    renderModule(page);
+    $("#sidebar").classList.remove("open");
+    $(".mobile-overlay")?.classList.remove("show");
+  }
+  function renderDashboard(){
+    // Preserve the authored dashboard markup when returning from a module.
+    if($("#statsGrid"))return;
+    location.reload();
+  }
+  function tableMarkup(page){
+    const rows=demoRows[page]||[];
+    if(!rows.length)return '<div class="empty-state"><strong>Nothing to show yet</strong><p>Connect the Fieldflow API to load your live records.</p></div>';
+    const headers=page==="orders"?["ORDER ID","CUSTOMER","DATE","AMOUNT","STATUS"]:page==="customers"?["CUSTOMER ID","CUSTOMER","PHONE","LOCATION","STATUS"]:page==="products"?["SKU","PRODUCT","UNIT","SELLING PRICE","STATUS"]:page==="leads"?["LEAD ID","NAME","PHONE","AREA","STAGE"]:page==="delivery"?["RUN ID","CUSTOMER","DELIVERY","ASSIGNED TO","STATUS"]:["SUPPLIER ID","SUPPLIER","PHONE","LOCATION","STATUS"];
+    return '<table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join("")+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map((v,i)=>'<td>'+(i===0?'<b class="order-id">'+v+'</b>':i===row.length-1?'<span class="pill '+(String(v).toLowerCase().includes("deliver")||v==="Active"?"delivered":String(v).toLowerCase().includes("progress")||v==="Follow-up"?"in-progress":"pending")+'">'+v+'</span>':v)+'</td>').join("")+'</tr>').join("")+'</tbody></table>';
+  }
+  function renderModule(page){
+    const [title,description]=moduleInfo[page];
+    const addLabel={orders:"New order",pos:"New sale",customers:"Add customer",leads:"Add lead",delivery:"Create delivery run",inventory:"Record movement",products:"Add product",suppliers:"Add supplier",accounts:"Record transaction",reports:"Export report",staff:"Invite staff",settings:"Save settings"}[page];
+    content.innerHTML='<div class="page-heading"><div><div class="eyebrow">AQUANIC WORKSPACE / '+title.toUpperCase()+'</div><h1>'+title+'</h1><p>'+description+'</p></div><div class="heading-actions"><button class="button button-light" id="moduleRefresh">↻ &nbsp; Refresh</button><button class="button button-primary" id="moduleCreate">＋ &nbsp; '+addLabel+'</button></div></div><div class="panel" style="margin-bottom:15px"><div class="panel-heading"><div><h2>'+title+' overview</h2><p>Preview records · connect the API for live data and transactions</p></div><span class="pill pending">PREVIEW DATA</span></div></div><div class="module-toolbar"><input class="module-search" id="moduleSearch" placeholder="Search '+title.toLowerCase()+'..." type="search"><span class="eyebrow">'+(demoRows[page]?.length||0)+' SAMPLE RECORDS</span></div><div class="module-table" id="moduleTable">'+tableMarkup(page)+'</div><footer class="page-footer"><span>© 2026 Fieldflow · Aquanic</span><span>Preview environment</span></footer>';
+    $("#moduleCreate").addEventListener("click",()=>openCreate(page));
+    $("#moduleRefresh").addEventListener("click",()=>notify(config.apiBaseUrl?"Refresh requested.":"Connect the API to refresh live records."));
+    $("#moduleSearch").addEventListener("input",e=>{$$("#moduleTable tbody tr").forEach(tr=>tr.hidden=!tr.textContent.toLowerCase().includes(e.target.value.toLowerCase()))});
+  }
+  function openCreate(page){
+    const fields={
+      customers:[["name","Customer name","text"],["phone","Mobile number","tel"],["area","Area / locality","text"]],
+      leads:[["name","Contact / business name","text"],["phone","Mobile number","tel"],["area","Area / locality","text"]],
+      orders:[["customer","Customer name","text"],["quantity","20L jars quantity","number"],["delivery","Delivery date","date"]],
+      products:[["name","Product name","text"],["sku","SKU / product code","text"],["price","Selling price (₹)","number"]],
+      suppliers:[["name","Supplier name","text"],["phone","Contact number","tel"],["area","Location","text"]],
+      delivery:[["driver","Delivery staff name","text"],["route","Route / area","text"],["stops","Number of stops","number"]],
+      accounts:[["type","Transaction type","select"],["amount","Amount (₹)","number"],["reference","Reference / note","text"]],
+      staff:[["name","Staff member name","text"],["email","Work email","email"],["role","Assigned role","select"]]
+    };
+    if(page==="pos"){notify("POS billing screen is in the next implementation milestone.");return}
+    if(page==="inventory"||page==="reports"||page==="settings"){notify("This workflow will be enabled with its backend module.");return}
+    const schema=fields[page]||fields.customers;
+    $("#modalTitle").textContent=({customers:"Add customer",leads:"Add lead",orders:"Create order",products:"Add product",suppliers:"Add supplier",delivery:"Create delivery run",accounts:"Record transaction",staff:"Invite staff"})[page]||"Create record";
+    $("#modalBody").innerHTML='<form class="modal-form" id="createForm">'+schema.map(([name,label,type])=>'<div class="form-field"><label for="f_'+name+'">'+label+'</label>'+(type==="select"?'<select id="f_'+name+'" name="'+name+'"><option value="">Select</option>'+(name==="type"?'<option>Receipt</option><option>Expense</option>':'<option>Delivery staff</option><option>Manager</option><option>Accountant</option>')+'</select>':'<input id="f_'+name+'" name="'+name+'" type="'+type+'" '+(type==="number"?'min="1" step="any"':'')+' required></div>').join("")+'<div class="modal-actions"><button type="button" class="button button-light" id="cancelCreate">Cancel</button><button class="button button-primary" type="submit">Save preview record</button></div><p class="eyebrow">Preview only — this record will not be saved to your business database.</p></form>';
+    modal.hidden=false;
+    $("#closeModal").onclick=closeModal;
+    $("#cancelCreate").onclick=closeModal;
+    $("#createForm").onsubmit=e=>{e.preventDefault();closeModal();notify("Preview only: connect the API to save this record.");};
+  }
+  function closeModal(){modal.hidden=true}
+  $("#closeModal").addEventListener("click",closeModal);
+  modal.addEventListener("click",e=>{if(e.target===modal)closeModal()});
+  $$(".nav-item").forEach(b=>b.addEventListener("click",()=>setPage(b.dataset.page)));
+  $$("[data-page-link]").forEach(b=>b.addEventListener("click",()=>setPage(b.dataset.pageLink)));
+  $("#quickCreate").addEventListener("click",()=>{ $("#modalTitle").textContent="Create new";$("#modalBody").innerHTML='<div class="modal-form">'+[['New order','orders'],['Add customer','customers'],['Add a lead','leads'],['Record a sale','pos'],['Record an expense','accounts']].map(([label,page])=>'<button class="button button-light" style="text-align:left" data-quick="'+page+'">＋ &nbsp; '+label+'</button>').join("")+'</div>';modal.hidden=false;$$("[data-quick]").forEach(b=>b.onclick=()=>{closeModal();openCreate(b.dataset.quick)})});
+  $("#connectInfo").addEventListener("click",()=>notify("API setup: deploy Laravel, set apiBaseUrl in frontend/config.js, then disable previewMode."));
+  $("#mobileMenu").addEventListener("click",()=>{$("#sidebar").classList.toggle("open");$(".mobile-overlay")?.classList.toggle("show")});
+  $("#globalSearch").addEventListener("keydown",e=>{if(e.key==="Enter"){const q=e.target.value.toLowerCase();const match=Object.keys(moduleInfo).find(k=>moduleInfo[k][0].toLowerCase().includes(q)||k.includes(q));if(match)setPage(match);else notify("No matching module. Try customers, orders or delivery.")}});
+  $("#dateRange").addEventListener("click",()=>notify("Date filters will use live reporting data after API connection."));
+  document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){e.preventDefault();$("#globalSearch").focus()}if(e.key==="Escape")closeModal()});
+  const now=new Date();$("#todayLabel").textContent=now.toLocaleDateString("en-IN",{weekday:"long",day:"2-digit",month:"long",year:"numeric"}).toUpperCase();
+  const initial=location.hash.slice(1);if(initial&&moduleInfo[initial])setPage(initial);
+  // The API client is intentionally fail-closed until a server origin is configured.
+  window.FieldflowAPI={
+    get configured(){return Boolean(config.apiBaseUrl)},
+    async request(path,options={}){if(!config.apiBaseUrl)throw new Error("Fieldflow API is not configured. Preview mode is active.");const token=sessionStorage.getItem("fieldflow_token");const response=await fetch(config.apiBaseUrl.replace(/\/$/,"")+path,{...options,headers:{"Accept":"application/json","Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{}),...(options.headers||{})}});if(!response.ok)throw new Error("API request failed ("+response.status+").");return response.status===204?null:response.json()}
+  };
+  if(config.apiBaseUrl&&config.previewMode)notify("API URL configured. Preview mode remains enabled until live authentication is verified.");
+})();
