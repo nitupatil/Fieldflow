@@ -1,5 +1,6 @@
 <?php
 namespace App\Providers;
+use App\Http\Middleware\EnsurePermission;
 use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
