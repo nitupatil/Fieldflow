@@ -17,7 +17,7 @@ return new class extends Migration {
             $t->index(['holder_type','holder_id']);
         });
         Schema::create('jar_movements',function(Blueprint $t){
-            $t->id();$t->string('movement_number',36)->unique();$t->foreignId('jar_type_id')->constrained()->restrictOnDelete();
+            $t->id();$t->string('movement_number',48)->unique();$t->foreignId('jar_type_id')->constrained()->restrictOnDelete();
             $t->string('from_holder_type',24);$t->unsignedBigInteger('from_holder_id')->nullable();$t->string('from_holder_key',80);
             $t->string('to_holder_type',24);$t->unsignedBigInteger('to_holder_id')->nullable();$t->string('to_holder_key',80);
             $t->enum('condition',['filled','empty','damaged','lost']);$t->unsignedInteger('quantity');
