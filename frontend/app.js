@@ -104,7 +104,8 @@
     if(page==="inventory"||page==="reports"||page==="settings"){notify("This workflow will be enabled with its backend module.");return}
     const schema=fields[page]||fields.customers;
     $("#modalTitle").textContent=({customers:"Add customer",leads:"Add lead",orders:"Create order",products:"Add product",suppliers:"Add supplier",delivery:"Create delivery run",accounts:"Record transaction",staff:"Invite staff"})[page]||"Create record";
-    $("#modalBody").innerHTML = '<form class="modal-form" id="createForm">' + schema.map(([name,label,type]) => '<div class="form-field"><label for="f-' + name + '">' + label + '</label><input id="f-' + name + '" name="' + name + '" type="' + (type === "select" ? "text" : type) + '" required></div>').join("") + '<div class="modal-actions"><button type="button" class="button button-light" id="cancelCreate">Cancel</button><button class="button button-primary" type="submit">Save to workspace</button></div><p class="eyebrow">Changes are saved to your Aquanic workspace.</p></form>';
+    const liveCreate=Boolean(supabaseClient&&sessionStorage.getItem("fieldflow_token")&&["customers","leads","suppliers","products","accounts"].includes(page));
+    $("#modalBody").innerHTML = '<form class="modal-form" id="createForm">' + schema.map(([name,label,type]) => '<div class="form-field"><label for="f-' + name + '">' + label + '</label><input id="f-' + name + '" name="' + name + '" type="' + (type === "select" ? "text" : type) + '" required></div>').join("") + '<div class="modal-actions"><button type="button" class="button button-light" id="cancelCreate">Cancel</button><button class="button button-primary" type="submit">'+(liveCreate?"Save to workspace":"Save preview record")+'</button></div>' + (liveCreate?'':'<p class="eyebrow">Preview only — this workflow is not yet connected to live records.</p>') + '</form>';
     modal.hidden=false;
     $("#closeModal").onclick=closeModal;
     $("#cancelCreate").onclick=closeModal;
