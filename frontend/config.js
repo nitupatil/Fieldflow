@@ -1,11 +1,10 @@
-/* Fieldflow frontend configuration.
- * Set apiBaseUrl to the deployed Laravel API origin before enabling live mode.
- * Example: https://api.example.com/api/v1
- * Never put database passwords, Supabase secret keys, or payment secrets here.
+/* Public browser configuration. Supabase publishable keys are designed for client use.
+ * Never place a service-role key, database password, or payment secret in this file.
  */
 window.FIELDFLOW_CONFIG = Object.freeze({
-  apiBaseUrl: "",
+  supabaseUrl: "https://pldwrbjolcytodqedrqc.supabase.co",
+  supabaseAnonKey: "sb_publishable_NvlCKo8LQFIi74V0FPgZ_Q_qT40YS77",
   appName: "Fieldflow",
   workspaceName: "Aquanic",
-  previewMode: true
+  previewMode: false
 });
