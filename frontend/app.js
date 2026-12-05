@@ -1,5 +1,9 @@
 (() => {
-  const config = window.FIELDFLOW_CONFIG || {apiBaseUrl:"",previewMode:true};
+  const config = window.FIELDFLOW_CONFIG || {supabaseUrl:"",supabaseAnonKey:"",previewMode:true};
+  const supabaseClient = window.supabase?.createClient && config.supabaseUrl && config.supabaseAnonKey
+    ? window.supabase.createClient(config.supabaseUrl, config.supabaseAnonKey, {auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}})
+    : null;
+  window.FieldflowSupabase = supabaseClient;
   const $ = (s,root=document) => root.querySelector(s);
   const $$ = (s,root=document) => [...root.querySelectorAll(s)];
   const content = $("#pageContent");
@@ -136,18 +140,66 @@
   }
   const authScreen=$("#authScreen");
   $("#previewEntry").addEventListener("click",()=>{authScreen.classList.add("auth-hidden");notify("Preview workspace opened. Sample records are not saved.");});
+  async function enterFieldflowWorkspace(user, accessToken){
+    if(!supabaseClient) throw new Error("Supabase client could not load. Refresh the page and try again.");
+    const {data:member,error:memberError}=await supabaseClient.from("organization_members").select("role,active").eq("user_id",user.id).eq("active",true).maybeSingle();
+    if(memberError) throw memberError;
+    if(!member) throw new Error("This account is not an active Aquanic team member. Ask the administrator to add your staff profile.");
+    const [{data:profile,error:profileError},{data:permissionRows,error:permissionError}]=await Promise.all([
+      supabaseClient.from("profiles").select("full_name,status").eq("id",user.id).maybeSingle(),
+      supabaseClient.rpc("fieldflow_permissions")
+    ]);
+    if(profileError) throw profileError;
+    if(permissionError) throw permissionError;
+    if(profile?.status && profile.status!=="active") throw new Error("This staff account is inactive. Contact the administrator.");
+    const permissions=(permissionRows||[]).map(row=>row.permission_code);
+    sessionStorage.setItem("fieldflow_token",accessToken||"supabase-session");
+    sessionStorage.setItem("fieldflow_user",JSON.stringify({id:user.id,name:profile?.full_name||user.email, email:user.email,role:member.role}));
+    sessionStorage.setItem("fieldflow_permissions",JSON.stringify(permissions));
+    applyPermissions(permissions,{name:profile?.full_name||user.email});
+    authScreen.classList.add("auth-hidden");
+    notify("Connected securely to Aquanic workspace.");
+    setPage("dashboard");
+  }
   $("#loginForm").addEventListener("submit",async e=>{
     e.preventDefault();
-    const message=$("#loginMessage");
-    if(!config.apiBaseUrl){message.textContent="The secure backend is not connected yet. Use preview mode for now; live login will activate after API deployment.";return;}
-    const button=$(".auth-submit");button.disabled=true;button.textContent="Signing in…";message.textContent="";
+    const message=$("#loginMessage"),button=$(".auth-submit");
+    if(!supabaseClient){message.textContent="Supabase could not be initialized. Check your connection and refresh.";return;}
+    button.disabled=true;button.textContent="Signing in…";message.textContent="";
     try{
-      const response=await fetch(config.apiBaseUrl.replace(/\/$/,"")+"/auth/login",{method:"POST",headers:{"Accept":"application/json","Content-Type":"application/json"},body:JSON.stringify({email:$("#loginEmail").value,password:$("#loginPassword").value,device_name:"Fieldflow Web"})});
-      const data=await response.json();if(!response.ok)throw new Error(data.message||"Unable to sign in.");
-      sessionStorage.setItem("fieldflow_token",data.token);sessionStorage.setItem("fieldflow_user",JSON.stringify(data.user||{}));sessionStorage.setItem("fieldflow_permissions",JSON.stringify(data.permissions||[]));
-      authScreen.classList.add("auth-hidden");notify("Signed in. Your account permissions will be applied by the server.");
-    }catch(error){message.textContent=error.message;}finally{button.disabled=false;button.textContent="Sign in securely →";}
+      const {data,error}=await supabaseClient.auth.signInWithPassword({email:$("#loginEmail").value.trim(),password:$("#loginPassword").value});
+      if(error)throw error;
+      await enterFieldflowWorkspace(data.user,data.session.access_token);
+    }catch(error){message.textContent=error.message||"Unable to sign in.";}finally{button.disabled=false;button.textContent="Sign in securely →";}
   });
+  $("#setupAdminToggle").addEventListener("click",()=>{
+    const form=$("#setupAdminForm");form.hidden=!form.hidden;
+    if(!form.hidden)$("#setupName").focus();
+  });
+  $("#setupAdminForm").addEventListener("submit",async e=>{
+    e.preventDefault();
+    const message=$("#setupMessage"),button=e.currentTarget.querySelector("button[type=submit]");
+    if(!supabaseClient){message.textContent="Supabase could not be initialized. Refresh and try again.";return;}
+    button.disabled=true;button.textContent="Creating administrator…";message.textContent="";
+    try{
+      const {data,error}=await supabaseClient.auth.signUp({
+        email:$("#setupEmail").value.trim(),
+        password:$("#setupPassword").value,
+        options:{data:{full_name:$("#setupName").value.trim(),setup_token:$("#setupToken").value.trim()}}
+      });
+      if(error)throw error;
+      if(data.session){await enterFieldflowWorkspace(data.user,data.session.access_token);}
+      else{message.textContent="Account created. Check your email to confirm it, then sign in. The one-time setup code can only be used once.";}
+    }catch(error){message.textContent=error.message||"Administrator setup failed.";}finally{button.disabled=false;button.textContent="Create Aquanic administrator →";}
+  });
+  if(supabaseClient){
+    supabaseClient.auth.getSession().then(async({data,error})=>{
+      if(error||!data.session)return;
+      try{await enterFieldflowWorkspace(data.session.user,data.session.access_token);}
+      catch(authError){await supabaseClient.auth.signOut();sessionStorage.removeItem("fieldflow_token");$("#loginMessage").textContent=authError.message;}
+    });
+  }
+  
   $("#closeModal").addEventListener("click",closeModal);
   modal.addEventListener("click",e=>{if(e.target===modal)closeModal()});
   $$(".nav-item").forEach(b=>b.addEventListener("click",()=>setPage(b.dataset.page)));
@@ -159,20 +211,11 @@
   document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){e.preventDefault();$("#globalSearch").focus()}if(e.key==="Escape")closeModal()});
   const now=new Date();$("#todayLabel").textContent=now.toLocaleDateString("en-IN",{weekday:"long",day:"2-digit",month:"long",year:"numeric"}).toUpperCase();
   const initial=location.hash.slice(1);if(initial&&moduleInfo[initial])setPage(initial);
-  // The API client is intentionally fail-closed until a server origin is configured.
+  // Supabase Auth is the session authority. The old Laravel API client is retained only
+  // as a compatibility shim while the remaining modules are migrated to Supabase queries.
   window.FieldflowAPI={
-    get configured(){return Boolean(config.apiBaseUrl)},
-    async request(path,options={}){if(!config.apiBaseUrl)throw new Error("Fieldflow API is not configured. Preview mode is active.");const token=sessionStorage.getItem("fieldflow_token");const response=await fetch(config.apiBaseUrl.replace(/\/$/,"")+path,{...options,headers:{"Accept":"application/json","Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{}),...(options.headers||{})}});if(!response.ok)throw new Error("API request failed ("+response.status+").");return response.status===204?null:response.json()}
+    get configured(){return Boolean(supabaseClient)},
+    async request(){throw new Error("This module is being connected to the Supabase workspace API.")}
   };
-  if(config.apiBaseUrl&&sessionStorage.getItem("fieldflow_token")){
-    window.FieldflowAPI.request("/auth/me").then(data=>{
-      applyPermissions(data.permissions||[],data.user||{});
-      authScreen.classList.add("auth-hidden");
-    }).catch(()=>{
-      sessionStorage.removeItem("fieldflow_token");
-      sessionStorage.removeItem("fieldflow_user");
-      sessionStorage.removeItem("fieldflow_permissions");
-    });
-  }
-  if(config.apiBaseUrl&&config.previewMode)notify("API URL configured. Preview mode remains enabled until live authentication is verified.");
+  if(!supabaseClient) notify("Supabase client unavailable. Check the network connection.");
 })();
