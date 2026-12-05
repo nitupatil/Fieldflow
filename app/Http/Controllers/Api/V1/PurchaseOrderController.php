@@ -45,10 +45,13 @@ class PurchaseOrderController extends Controller
     public function show(PurchaseOrder $purchaseOrder){return $purchaseOrder->load(['supplier','items.product','receipts.items']);}
     public function approve(Request $request,PurchaseOrder $purchaseOrder)
     {
-        $purchaseOrder->lockForUpdate();
-        abort_unless($purchaseOrder->status==='draft',422,'Only draft purchase orders can be approved.');
-        $purchaseOrder->update(['status'=>'approved']);
-        return $purchaseOrder->refresh()->load(['supplier','items.product']);
+        $approved=DB::transaction(function()use($purchaseOrder){
+            $po=PurchaseOrder::whereKey($purchaseOrder->id)->lockForUpdate()->firstOrFail();
+            abort_unless($po->status==='draft',422,'Only draft purchase orders can be approved.');
+            $po->update(['status'=>'approved']);
+            return $po;
+        });
+        return $approved->refresh()->load(['supplier','items.product']);
     }
     public function receive(Request $request,PurchaseOrder $purchaseOrder)
     {
