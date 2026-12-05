@@ -34,12 +34,18 @@ No replacement repository or Supabase project is being created.
 
 The initial admin user is created only when `AQUANIC_ADMIN_EMAIL` and `AQUANIC_ADMIN_PASSWORD` are supplied. Never commit a real `.env` file or credentials.
 
-## Initial API
+## Implemented API modules
 
-- `POST /api/v1/auth/login`
-- `GET /api/v1/auth/me`
-- `POST /api/v1/auth/logout`
+- Authentication: `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, `POST /api/v1/auth/logout`
+- Customers: `GET|POST /api/v1/customers`, `GET|PATCH /api/v1/customers/{id}`, customer-specific product prices
+- Products: `GET|POST /api/v1/products`, `GET|PATCH /api/v1/products/{id}`
+- Suppliers: `GET|POST /api/v1/suppliers`, `GET|PATCH /api/v1/suppliers/{id}`
+- Purchases: purchase-order creation, approval, goods receipt and stock ledger posting
+- Sales orders: create, list, confirm and cancel; confirmation reserves available warehouse stock
+- Reusable jars: jar type catalogue, custody balances, movement history and atomic holder transfers
 - `GET /up` (framework health endpoint)
+
+All API routes except login require a Sanctum bearer token and module permission. Purchase receipt and jar/order state changes are performed in database transactions.
 
 ## Delivery sequence
 
