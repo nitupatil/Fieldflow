@@ -65,7 +65,8 @@
       orders:{query:()=>supabaseClient.from("orders").select("order_number,customer:customers(name),ordered_at,grand_total,status").order("ordered_at",{ascending:false}).limit(50),headers:["ORDER ID","CUSTOMER","ORDERED AT","TOTAL","STATUS"],map:r=>[r.order_number,r.customer?.name||"—",r.ordered_at?new Date(r.ordered_at).toLocaleDateString("en-IN"):"—","₹"+Number(r.grand_total||0).toLocaleString("en-IN"),r.status]},
       suppliers:{query:()=>supabaseClient.from("suppliers").select("code,name,phone,address,status").order("created_at",{ascending:false}).limit(50),headers:["SUPPLIER ID","SUPPLIER","PHONE","LOCATION","STATUS"],map:r=>[r.code,r.name,r.phone||"—",r.address||"—",r.status]},
       inventory:{query:()=>supabaseClient.from("jar_balances").select("holder_type,holder_id,condition,quantity,jar_type:jar_types(name)").order("holder_type").limit(100),headers:["JAR TYPE","HOLDER","CONDITION","QUANTITY"],map:r=>[r.jar_type?.name||"Reusable jar",r.holder_type+(r.holder_id?" #"+r.holder_id:""),r.condition,r.quantity]},
-      leads:{query:()=>supabaseClient.from("leads").select("lead_number,name,phone,area,status").order("created_at",{ascending:false}).limit(50),headers:["LEAD ID","NAME","PHONE","AREA","STAGE"],map:r=>[r.lead_number,r.name,r.phone||"—",r.area||"—",r.status]}
+      leads:{query:()=>supabaseClient.from("leads").select("lead_number,name,phone,area,status").order("created_at",{ascending:false}).limit(50),headers:["LEAD ID","NAME","PHONE","AREA","STAGE"],map:r=>[r.lead_number,r.name,r.phone||"—",r.area||"—",r.status]},
+      accounts:{query:()=>supabaseClient.from("expenses").select("expense_number,category,amount,expense_date,notes").order("expense_date",{ascending:false}).limit(50),headers:["EXPENSE ID","CATEGORY","AMOUNT","DATE","NOTES"],map:r=>[r.expense_number,r.category,"₹"+Number(r.amount).toLocaleString("en-IN"),r.expense_date,r.notes||"—"]}
     };
     const def=definitions[page];if(!def)return;
     const table=$("#moduleTable");if(!table)return;
@@ -74,7 +75,7 @@
       const {data:rows,error}=await def.query();
       if(error)throw error;
       if(!rows.length){table.innerHTML='<div class="empty-state"><strong>No records found</strong><p>Your live workspace has no records in this module yet.</p></div>';return;}
-      table.innerHTML='<table><thead><tr>'+def.headers.map(h=>'<th>'+h+'</th>').join("")+'</tr></thead><tbody>'+rows.map(record=>'<tr>'+def.map(record).map((value,index)=>'<td>'+(index===0?'<b class="order-id">'+escapeHtml(value)+'</b>':index===def.headers.length-1?'<span class="pill '+(String(value).toLowerCase()==="active"||String(value).toLowerCase()==="confirmed"||String(value).toLowerCase()==="delivered"?"delivered":"pending")+'">'+escapeHtml(value)+'</span>':escapeHtml(value))+'</td>').join("")+'</tr>').join("")+'</tbody></table>';
+      table.innerHTML='<table><thead><tr>'+def.headers.map(h=>'<th>'+h+'</th>').join("")+'</tr></thead><tbody>'+rows.map(record=>'<tr>'+def.map(record).map((value,index)=>'<td>'+(index===0?'<b class="order-id">'+escapeHtml(value)+'</b>':index===def.headers.length-1&&["STATUS","STAGE"].includes(def.headers[index])?'<span class="pill '+(String(value).toLowerCase()==="active"||String(value).toLowerCase()==="confirmed"||String(value).toLowerCase()==="delivered"?"delivered":"pending")+'">'+escapeHtml(value)+'</span>':escapeHtml(value))+'</td>').join("")+'</tr>').join("")+'</tbody></table>';
     }catch(error){table.innerHTML='<div class="empty-state"><strong>Could not load records</strong><p>'+escapeHtml(error.message)+'</p></div>';}
   }
   function renderModule(page){
@@ -134,7 +135,7 @@
           }
           closeModal();notify("Record saved to the Aquanic workspace.");loadModuleData(page);
         }catch(error){notify(error.message||"Could not save this record.");}
-      }else{closeModal();notify("Preview only: connect the API and sign in to save this record.");}
+      }else{closeModal();notify("This workflow is not connected to live records yet; nothing was saved.");}
     };
   }
   function bindDashboardActions(){
