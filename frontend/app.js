@@ -2,8 +2,8 @@
   const config = window.FIELDFLOW_CONFIG || {apiBaseUrl:"",previewMode:true};
   const $ = (s,root=document) => root.querySelector(s);
   const $$ = (s,root=document) => [...root.querySelectorAll(s)];
-  const dashboardMarkup = content.innerHTML;
   const content = $("#pageContent");
+  const dashboardMarkup = content.innerHTML;
   const toast = $("#toast");
   const modal = $("#modalBackdrop");
   let activePage = "dashboard";
