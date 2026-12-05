@@ -223,12 +223,12 @@
       const {data,error}=await supabaseClient.auth.signUp({
         email:$("#setupEmail").value.trim(),
         password:$("#setupPassword").value,
-        options:{data:{full_name:$("#setupName").value.trim(),setup_token:$("#setupToken").value.trim()}}
+        options:{data:{full_name:$("#setupName").value.trim(),setup_token:$("#setupToken").value.trim()},emailRedirectTo:window.location.origin+window.location.pathname}
       });
       if(error)throw error;
       if(data.session){await enterFieldflowWorkspace(data.user,data.session.access_token);}
       else{message.textContent="Account created. Check your email to confirm it, then sign in. The one-time setup code can only be used once.";}
-    }catch(error){message.textContent=error.message||"Administrator setup failed.";}finally{button.disabled=false;button.textContent="Create Aquanic administrator →";}
+    }catch(error){await supabaseClient.auth.signOut();message.textContent=error.message||"Administrator setup failed.";}finally{button.disabled=false;button.textContent="Create Aquanic administrator →";}
   });
   if(supabaseClient){
     supabaseClient.auth.getSession().then(async({data,error})=>{
