@@ -18,13 +18,13 @@ class AuthController extends Controller
         if ($user->status!=='active') return response()->json(['message'=>'This account is not active. Please contact an administrator.'],403);
         $user->forceFill(['last_login_at'=>now()])->save();
         $token=$user->createToken($data['device_name']??'aquanic-client');
-        return response()->json(['token'=>$token->plainTextToken,'token_type'=>'Bearer','user'=>$user->load('roles:id,name,code')]);
+        return response()->json(['token'=>$token->plainTextToken,'token_type'=>'Bearer','user'=>$user->load('roles:id,name,code'),'permissions'=>$this->permissionCodes($user)]);
     }
     public function me(Request $request): JsonResponse
     {
-        return response()->json(['user'=>$request->user()->load('roles:id,name,code')]);
+        $user=$request->user();\n        return response()->json(['user'=>$user->load('roles:id,name,code'),'permissions'=>$this->permissionCodes($user)]);
     }
-    public function logout(Request $request): JsonResponse
+    private function permissionCodes(User $user): array\n    {\n        if ($user->hasRole('super_admin')) return Permission::query()->orderBy('code')->pluck('code')->all();\n        $direct=$user->directPermissions()->pluck('code');\n        $rolePermissions=$user->roles()->with('permissions:id,code')->get()->flatMap(fn ($role) => $role->permissions->pluck('code'));\n        return $direct->merge($rolePermissions)->unique()->sort()->values()->all();\n    }\n\n    public function logout(Request $request): JsonResponse
     {
         $request->user()->currentAccessToken()?->delete();
         return response()->json(['message'=>'Signed out successfully.']);
