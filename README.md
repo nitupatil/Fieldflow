@@ -1,86 +1,80 @@
-# Aquanic ERP
+# Fieldflow — Aquanic ERP
 
-Aquanic ERP is a business management and accounting application for the Aquanic 20L reusable water-jar delivery business.
+Fieldflow is the operations and business-management workspace for Aquanic's 20L reusable water-jar delivery business.
 
-## Architecture
+## Current architecture
 
-- Backend: Laravel 13 / PHP 8.3+
-- Primary database: MySQL 8.4 (InnoDB, utf8mb4)
-- API authentication: Laravel Sanctum
-- Realtime and object storage: existing Supabase project `fieldflowpro`
-- Timezone: Asia/Kolkata; currency: INR
-- Initial financial year: FY 2026–27
+- **Frontend:** responsive static web app in `frontend/`, published with GitHub Pages.
+- **Authentication:** Supabase Auth (email + password).
+- **Database:** Supabase Postgres in the existing `fieldflowpro` project, Mumbai region.
+- **Authorization:** Aquanic organization membership, roles, permission codes and Postgres Row Level Security.
+- **Storage / realtime:** the same Supabase project; use Supabase Storage and Realtime where needed.
+- **Timezone / currency:** Asia/Kolkata and INR.
+- **No Hostinger runtime is required for the current frontend/auth/database architecture.**
 
-MySQL is the source of truth for customers, orders, stock, jar custody, payments and accounting. Supabase is retained for realtime messaging/presence and object storage; its Postgres database is not a second source of truth for financial records.
+The Laravel code and original migrations remain in the repository as a legacy implementation/reference while the browser app is migrated to Supabase-native queries and database functions. Do not configure a Laravel API URL in the frontend.
 
-## Existing infrastructure retained
+## Existing infrastructure
 
-- GitHub: https://github.com/nitupatil/Fieldflow
+- GitHub repository: https://github.com/nitupatil/Fieldflow
 - Development branch: `aquanic-erp-dev`
-- Supabase project: `fieldflowpro`
-- Supabase project ref: `pldwrbjolcytodqedrqc` (Mumbai / ap-south-1)
+- Production branch: `main`
+- Frontend: https://nitupatil.github.io/Fieldflow/
+- Existing Supabase project: `fieldflowpro`
+- Supabase project ref: `pldwrbjolcytodqedrqc`
 
-No replacement repository or Supabase project is being created.
+No replacement GitHub repository or Supabase project has been created.
 
-## Backend setup
+## Supabase foundation
 
-1. Install PHP 8.3+, Composer 2.7+, and MySQL 8.4.
-2. Run `composer install`.
-3. Copy `.env.example` to `.env`.
-4. Configure the MySQL connection and a strong, unique initial admin password in the environment.
-5. Run `php artisan key:generate`.
-6. Run `php artisan migrate --seed`.
-7. Run `php artisan serve`.
+The Fieldflow foundation is installed in the existing Supabase project. It includes:
 
-The initial admin user is created only when `AQUANIC_ADMIN_EMAIL` and `AQUANIC_ADMIN_PASSWORD` are supplied. Never commit a real `.env` file or credentials.
+- Aquanic organization and member profiles
+- Supabase Auth user-to-profile trigger
+- First-administrator bootstrap protected by a one-time setup code
+- Roles and permission catalogue with permission lookup RPC
+- RLS enabled on application tables
+- Leads, customers and addresses
+- Product categories, units, products and price history
+- Suppliers, purchase orders and goods receipts
+- Stock balances, stock movements and reservations
+- Sales orders, order items and status history
+- Reusable jar types, custody balances and jar movements
+- Delivery runs and stops
+- Payments, expenses, vouchers and voucher lines
+- Notifications, activity logs, business settings and financial years
 
-## Implemented API modules
+The first administrator is provisioned only when the one-time setup code is valid. Subsequent signups do not automatically receive workspace access. Staff accounts should be created by an authorized administrator.
 
-- Authentication: `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, `POST /api/v1/auth/logout`
-- Customers: `GET|POST /api/v1/customers`, `GET|PATCH /api/v1/customers/{id}`, customer-specific product prices
-- Products: `GET|POST /api/v1/products`, `GET|PATCH /api/v1/products/{id}`
-- Suppliers: `GET|POST /api/v1/suppliers`, `GET|PATCH /api/v1/suppliers/{id}`
-- Purchases: purchase-order creation, approval, goods receipt and stock ledger posting
-- Sales orders: create, list, confirm and cancel; confirmation reserves available warehouse stock
-- Reusable jars: jar type catalogue, custody balances, movement history and atomic holder transfers
-- `GET /up` (framework health endpoint)
+## Frontend configuration
 
-All API routes except login require a Sanctum bearer token and module permission. Purchase receipt and jar/order state changes are performed in database transactions.
+The browser configuration is in `frontend/config.js`. It contains only the Supabase project URL and publishable key. A Supabase publishable key is intended for browser use; never put a service-role key, database password, or payment secret in frontend files.
 
-## Delivery sequence
+GitHub Pages deploys the contents of `frontend/` using `.github/workflows/deploy-pages.yml`.
 
-1. Identity, roles, permissions, settings and financial-year foundation.
-2. Customers, products, pricing and suppliers.
-3. Purchases, stock ledger and order lifecycle.
-4. Reusable jar custody, delivery runs and collections.
-5. Payments and double-entry accounting.
-6. WhatsApp order intake and notifications.
-7. Desktop administration and mobile delivery experience.
-8. Automated tests, reconciliation, security and deployment.
+## Feature implementation status
 
-Financial postings and stock movements must be transactional and auditable. External webhooks must be idempotent. Posted vouchers are immutable; corrections use reversal entries.
+The database foundation and Supabase authentication are the first integration milestone. The existing frontend currently has the navigation and UI shell for:
 
+- Dashboard
+- Orders and POS
+- Customers and leads
+- Delivery
+- Inventory and reusable jars
+- Products and pricing
+- Suppliers and purchases
+- Accounts and reports
+- Staff and permissions
+- Settings
 
-## Frontend and GitHub Pages
+The live data integration is being completed module by module. A visible screen or navigation item is not considered complete until its create, read, update, delete, validation, permission, audit and transaction workflows have been tested against Supabase. Demo dashboard figures must not be treated as real business data.
 
-The static Fieldflow web client lives in `frontend/` and is deployed separately from the Laravel API.
+## Security and operational rules
 
-1. In GitHub, open **Settings → Pages** for this repository.
-2. Set **Build and deployment → Source** to **GitHub Actions**.
-3. The `Deploy Fieldflow frontend to GitHub Pages` workflow publishes the contents of `frontend/` when that directory changes on `aquanic-erp-dev`.
-4. The frontend URL remains `https://nitupatil.github.io/Fieldflow/`.
-
-### Connect the Laravel API
-
-The browser client intentionally starts in preview mode. After the Laravel API is deployed to a PHP-compatible host:
-
-- Set `apiBaseUrl` in `frontend/config.js` to the API origin ending in `/api/v1`.
-- Configure Laravel CORS to allow `https://nitupatil.github.io`.
-- Keep database credentials, Supabase secret keys and payment secrets only on the backend.
-- Test login, `/auth/me`, role permissions and each API module before disabling preview mode.
-
-GitHub Pages hosts static frontend files only. It does not execute Laravel/PHP. The API and MySQL database run on the backend host while staff continue using the GitHub Pages URL.
-
-### Preview limitations
-
-Preview records are illustrative and are not saved to MySQL. Live sign-in and API-backed customer, product, order, supplier and jar data require the backend URL and CORS configuration. API routes remain protected by Laravel Sanctum and server-side permission middleware.
+- Enforce authorization in Postgres RLS and trusted database/Edge Function operations, not only by hiding frontend controls.
+- Never expose the Supabase service-role key in GitHub Pages or browser JavaScript.
+- Use atomic database functions for stock reservation, jar custody transfer, order confirmation, goods receipt and financial posting.
+- Keep posted accounting vouchers immutable; corrections should use reversal entries.
+- Keep audit history for sensitive changes.
+- Use idempotency for payment/webhook integrations.
+- Disable public account creation after the first administrator is established; provision future staff through the authorized staff workflow.
