@@ -59,3 +59,28 @@ All API routes except login require a Sanctum bearer token and module permission
 8. Automated tests, reconciliation, security and deployment.
 
 Financial postings and stock movements must be transactional and auditable. External webhooks must be idempotent. Posted vouchers are immutable; corrections use reversal entries.
+
+
+## Frontend and GitHub Pages
+
+The static Fieldflow web client lives in `frontend/` and is deployed separately from the Laravel API.
+
+1. In GitHub, open **Settings → Pages** for this repository.
+2. Set **Build and deployment → Source** to **GitHub Actions**.
+3. The `Deploy Fieldflow frontend to GitHub Pages` workflow publishes the contents of `frontend/` when that directory changes on `aquanic-erp-dev`.
+4. The frontend URL remains `https://nitupatil.github.io/Fieldflow/`.
+
+### Connect the Laravel API
+
+The browser client intentionally starts in preview mode. After the Laravel API is deployed to a PHP-compatible host:
+
+- Set `apiBaseUrl` in `frontend/config.js` to the API origin ending in `/api/v1`.
+- Configure Laravel CORS to allow `https://nitupatil.github.io`.
+- Keep database credentials, Supabase secret keys and payment secrets only on the backend.
+- Test login, `/auth/me`, role permissions and each API module before disabling preview mode.
+
+GitHub Pages hosts static frontend files only. It does not execute Laravel/PHP. The API and MySQL database run on the backend host while staff continue using the GitHub Pages URL.
+
+### Preview limitations
+
+Preview records are illustrative and are not saved to MySQL. Live sign-in and API-backed customer, product, order, supplier and jar data require the backend URL and CORS configuration. API routes remain protected by Laravel Sanctum and server-side permission middleware.
