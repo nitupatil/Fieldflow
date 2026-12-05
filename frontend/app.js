@@ -52,11 +52,31 @@
     const headers=page==="orders"?["ORDER ID","CUSTOMER","DATE","AMOUNT","STATUS"]:page==="customers"?["CUSTOMER ID","CUSTOMER","PHONE","LOCATION","STATUS"]:page==="products"?["SKU","PRODUCT","UNIT","SELLING PRICE","STATUS"]:page==="leads"?["LEAD ID","NAME","PHONE","AREA","STAGE"]:page==="delivery"?["RUN ID","CUSTOMER","DELIVERY","ASSIGNED TO","STATUS"]:["SUPPLIER ID","SUPPLIER","PHONE","LOCATION","STATUS"];
     return '<table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join("")+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map((v,i)=>'<td>'+(i===0?'<b class="order-id">'+v+'</b>':i===row.length-1?'<span class="pill '+(String(v).toLowerCase().includes("deliver")||v==="Active"?"delivered":String(v).toLowerCase().includes("progress")||v==="Follow-up"?"in-progress":"pending")+'">'+v+'</span>':v)+'</td>').join("")+'</tr>').join("")+'</tbody></table>';
   }
+  function escapeHtml(value){return String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));}
+  async function loadModuleData(page){
+    if(!config.apiBaseUrl||!sessionStorage.getItem("fieldflow_token")||!window.FieldflowAPI)return;
+    const definitions={
+      customers:{path:"/customers",headers:["CUSTOMER ID","CUSTOMER","PHONE","LOCATION","STATUS"],map:r=>[r.code,r.name,r.phone,r.addresses?.[0]?.area||r.addresses?.[0]?.city||"—",r.status]},
+      products:{path:"/products",headers:["SKU","PRODUCT","UNIT","SELLING PRICE","STATUS"],map:r=>[r.sku,r.name,r.unit?.name||"—",r.selling_price==null?"—":"₹"+Number(r.selling_price).toLocaleString("en-IN"),r.status]},
+      orders:{path:"/orders",headers:["ORDER ID","CUSTOMER","ORDERED AT","TOTAL","STATUS"],map:r=>[r.order_number,r.customer?.name||"—",r.ordered_at?new Date(r.ordered_at).toLocaleDateString("en-IN"):"—","₹"+Number(r.grand_total||0).toLocaleString("en-IN"),r.status]},
+      suppliers:{path:"/suppliers",headers:["SUPPLIER ID","SUPPLIER","PHONE","LOCATION","STATUS"],map:r=>[r.code,r.name,r.phone||"—",r.address||"—",r.status]},
+      inventory:{path:"/jars/balances",headers:["JAR TYPE","HOLDER","CONDITION","QUANTITY"],map:r=>[r.jar_type?.name||"Reusable jar",r.holder_type+(r.holder_id?" #"+r.holder_id:""),r.condition,r.quantity]}
+    };
+    const def=definitions[page];if(!def)return;
+    const table=$("#moduleTable");if(!table)return;
+    table.innerHTML='<div class="empty-state"><strong>Loading records…</strong><p>Fetching your authorised workspace data.</p></div>';
+    try{
+      const result=await window.FieldflowAPI.request(def.path);
+      const rows=Array.isArray(result)?result:(result?.data||[]);
+      if(!rows.length){table.innerHTML='<div class="empty-state"><strong>No records found</strong><p>Your live workspace has no records in this module yet.</p></div>';return;}
+      table.innerHTML='<table><thead><tr>'+def.headers.map(h=>'<th>'+h+'</th>').join("")+'</tr></thead><tbody>'+rows.map(record=>'<tr>'+def.map(record).map((value,index)=>'<td>'+(index===0?'<b class="order-id">'+escapeHtml(value)+'</b>':index===def.headers.length-1?'<span class="pill '+(String(value).toLowerCase()==="active"||String(value).toLowerCase()==="confirmed"||String(value).toLowerCase()==="delivered"?"delivered":"pending")+'">'+escapeHtml(value)+'</span>':escapeHtml(value))+'</td>').join("")+'</tr>').join("")+'</tbody></table>';
+    }catch(error){table.innerHTML='<div class="empty-state"><strong>Could not load records</strong><p>'+escapeHtml(error.message)+'</p></div>';}
+  }
   function renderModule(page){
     const [title,description]=moduleInfo[page];
     const addLabel={orders:"New order",pos:"New sale",customers:"Add customer",leads:"Add lead",delivery:"Create delivery run",inventory:"Record movement",products:"Add product",suppliers:"Add supplier",accounts:"Record transaction",reports:"Export report",staff:"Invite staff",settings:"Save settings"}[page];
     content.innerHTML='<div class="page-heading"><div><div class="eyebrow">AQUANIC WORKSPACE / '+title.toUpperCase()+'</div><h1>'+title+'</h1><p>'+description+'</p></div><div class="heading-actions"><button class="button button-light" id="moduleRefresh">↻ &nbsp; Refresh</button><button class="button button-primary" id="moduleCreate">＋ &nbsp; '+addLabel+'</button></div></div><div class="panel" style="margin-bottom:15px"><div class="panel-heading"><div><h2>'+title+' overview</h2><p>Preview records · connect the API for live data and transactions</p></div><span class="pill pending">PREVIEW DATA</span></div></div><div class="module-toolbar"><input class="module-search" id="moduleSearch" placeholder="Search '+title.toLowerCase()+'..." type="search"><span class="eyebrow">'+(demoRows[page]?.length||0)+' SAMPLE RECORDS</span></div><div class="module-table" id="moduleTable">'+tableMarkup(page)+'</div><footer class="page-footer"><span>© 2026 Fieldflow · Aquanic</span><span>Preview environment</span></footer>';
-    $("#moduleCreate").addEventListener("click",()=>openCreate(page));
+    const createPermission={orders:"orders.create",pos:"orders.create",customers:"customers.create",leads:"leads.create",delivery:"delivery.assign",inventory:"inventory.receive",products:"products.create",suppliers:"purchases.create",accounts:"accounts.create_voucher",reports:"accounts.reports",staff:"staff.create",settings:"settings.update"}[page];\n    const canCreate=!sessionStorage.getItem("fieldflow_token")||new Set(JSON.parse(sessionStorage.getItem("fieldflow_permissions")||"[]")).has(createPermission);\n    $("#moduleCreate").hidden=!canCreate;\n    $("#moduleCreate").addEventListener("click",()=>openCreate(page));\n    loadModuleData(page);
     $("#moduleRefresh").addEventListener("click",()=>notify(config.apiBaseUrl?"Refresh requested.":"Connect the API to refresh live records."));
     $("#moduleSearch").addEventListener("input",e=>{$$("#moduleTable tbody tr").forEach(tr=>tr.hidden=!tr.textContent.toLowerCase().includes(e.target.value.toLowerCase()))});
   }
@@ -79,7 +99,7 @@
     modal.hidden=false;
     $("#closeModal").onclick=closeModal;
     $("#cancelCreate").onclick=closeModal;
-    $("#createForm").onsubmit=e=>{e.preventDefault();closeModal();notify("Preview only: connect the API to save this record.");};
+    $("#createForm").onsubmit=async e=>{\n      e.preventDefault();\n      const values=Object.fromEntries(new FormData(e.currentTarget).entries());\n      if(config.apiBaseUrl&&sessionStorage.getItem("fieldflow_token")&&(page==="customers"||page==="suppliers")){\n        try{\n          const payload=page==="customers"?{name:values.name,phone:values.phone,addresses:values.area?[{area:values.area,city:"Pune",state:"Maharashtra",is_default:true}]:[]}:{name:values.name,phone:values.phone,address:values.area||null};\n          await window.FieldflowAPI.request(page==="customers"?"/customers":"/suppliers",{method:"POST",body:JSON.stringify(payload)});\n          closeModal();notify(page==="customers"?"Customer saved successfully.":"Supplier saved successfully.");loadModuleData(page);\n        }catch(error){notify(error.message);}\n      }else{closeModal();notify("Preview only: connect the API and sign in to save this record.");}\n    };
   }
   function bindDashboardActions(){
     const quick=$("#quickCreate");
@@ -110,7 +130,7 @@
     try{
       const response=await fetch(config.apiBaseUrl.replace(/\/$/,"")+"/auth/login",{method:"POST",headers:{"Accept":"application/json","Content-Type":"application/json"},body:JSON.stringify({email:$("#loginEmail").value,password:$("#loginPassword").value,device_name:"Fieldflow Web"})});
       const data=await response.json();if(!response.ok)throw new Error(data.message||"Unable to sign in.");
-      sessionStorage.setItem("fieldflow_token",data.token);sessionStorage.setItem("fieldflow_user",JSON.stringify(data.user||{}));
+      sessionStorage.setItem("fieldflow_token",data.token);sessionStorage.setItem("fieldflow_user",JSON.stringify(data.user||{}));sessionStorage.setItem("fieldflow_permissions",JSON.stringify(data.permissions||[]));
       authScreen.classList.add("auth-hidden");notify("Signed in. Your account permissions will be applied by the server.");
     }catch(error){message.textContent=error.message;}finally{button.disabled=false;button.textContent="Sign in securely →";}
   });
@@ -136,7 +156,7 @@
       authScreen.classList.add("auth-hidden");
     }).catch(()=>{
       sessionStorage.removeItem("fieldflow_token");
-      sessionStorage.removeItem("fieldflow_user");
+      sessionStorage.removeItem("fieldflow_user");\n      sessionStorage.removeItem("fieldflow_permissions");
     });
   }
   if(config.apiBaseUrl&&config.previewMode)notify("API URL configured. Preview mode remains enabled until live authentication is verified.");
