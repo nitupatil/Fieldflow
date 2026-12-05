@@ -1,0 +1,34 @@
+name: Aquanic backend tests
+on:
+  push:
+    branches: [aquanic-erp-dev]
+  pull_request:
+    branches: [main, aquanic-erp-dev]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, pdo_sqlite, sqlite3, bcmath, ctype, fileinfo, json, openssl, tokenizer, xml
+          coverage: none
+      - name: Validate Composer manifest
+        run: composer validate --no-check-publish
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist
+      - name: Prepare application key
+        run: php artisan key:generate
+      - name: Run migrations and seeders
+        env:
+          DB_CONNECTION: sqlite
+          DB_DATABASE: database/testing.sqlite
+        run: |
+          touch database/testing.sqlite
+          php artisan migrate:fresh --seed --force
+      - name: Run test suite
+        env:
+          DB_CONNECTION: sqlite
+          DB_DATABASE: database/testing.sqlite
+        run: php artisan test
