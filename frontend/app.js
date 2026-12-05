@@ -150,7 +150,7 @@
   function closeModal(){modal.hidden=true}
   function applyPermissions(codes,user){
     const allowed=new Set(codes||[]);
-    $(".nav-item[data-permission]").forEach(item=>{item.hidden=!allowed.has(item.dataset.permission);});
+    $$(".nav-item[data-permission]").forEach(item=>{item.hidden=!allowed.has(item.dataset.permission);});
     if(user&&user.name){const name=$(".profile-meta b");if(name)name.textContent=user.name;}
     const active=$(".nav-item.active:not([hidden])");
     if(!active){const first=$(".nav-item:not([hidden])");if(first)first.click();}
