@@ -2,6 +2,7 @@
   const config = window.FIELDFLOW_CONFIG || {apiBaseUrl:"",previewMode:true};
   const $ = (s,root=document) => root.querySelector(s);
   const $$ = (s,root=document) => [...root.querySelectorAll(s)];
+  const dashboardMarkup = content.innerHTML;
   const content = $("#pageContent");
   const toast = $("#toast");
   const modal = $("#modalBackdrop");
@@ -43,9 +44,7 @@
     $(".mobile-overlay")?.classList.remove("show");
   }
   function renderDashboard(){
-    // Preserve the authored dashboard markup when returning from a module.
-    if($("#statsGrid"))return;
-    location.reload();
+    if(!$("#statsGrid")){content.innerHTML=dashboardMarkup;bindDashboardActions();}
   }
   function tableMarkup(page){
     const rows=demoRows[page]||[];
@@ -82,6 +81,17 @@
     $("#cancelCreate").onclick=closeModal;
     $("#createForm").onsubmit=e=>{e.preventDefault();closeModal();notify("Preview only: connect the API to save this record.");};
   }
+  function bindDashboardActions(){
+    const quick=$("#quickCreate");
+    if(quick)quick.onclick=()=>{
+      $("#modalTitle").textContent="Create new";
+      $("#modalBody").innerHTML='<div class="modal-form">' + [["New order","orders"],["Add customer","customers"],["Add a lead","leads"],["Record a sale","pos"],["Record an expense","accounts"]].map(([label,page])=>'<button class="button button-light" style="text-align:left" data-quick="' + page + '">＋ &nbsp; ' + label + '</button>').join("") + '</div>';
+      modal.hidden=false;
+      $$("[data-quick]").forEach(b=>b.onclick=()=>{closeModal();openCreate(b.dataset.quick)});
+    };
+    const range=$("#dateRange");
+    if(range)range.onclick=()=>notify("Date filters will use live reporting data after API connection.");
+  }
   function closeModal(){modal.hidden=true}
   const authScreen=$("#authScreen");
   $("#previewEntry").addEventListener("click",()=>{authScreen.classList.add("auth-hidden");notify("Preview workspace opened. Sample records are not saved.");});
@@ -101,11 +111,10 @@
   modal.addEventListener("click",e=>{if(e.target===modal)closeModal()});
   $$(".nav-item").forEach(b=>b.addEventListener("click",()=>setPage(b.dataset.page)));
   $$("[data-page-link]").forEach(b=>b.addEventListener("click",()=>setPage(b.dataset.pageLink)));
-  $("#quickCreate").addEventListener("click",()=>{ $("#modalTitle").textContent="Create new";$("#modalBody").innerHTML='<div class="modal-form">'+[['New order','orders'],['Add customer','customers'],['Add a lead','leads'],['Record a sale','pos'],['Record an expense','accounts']].map(([label,page])=>'<button class="button button-light" style="text-align:left" data-quick="'+page+'">＋ &nbsp; '+label+'</button>').join("")+'</div>';modal.hidden=false;$$("[data-quick]").forEach(b=>b.onclick=()=>{closeModal();openCreate(b.dataset.quick)})});
+  bindDashboardActions();
   $("#connectInfo").addEventListener("click",()=>notify("API setup: deploy Laravel, set apiBaseUrl in frontend/config.js, then disable previewMode."));
   $("#mobileMenu").addEventListener("click",()=>{$("#sidebar").classList.toggle("open");$(".mobile-overlay")?.classList.toggle("show")});
   $("#globalSearch").addEventListener("keydown",e=>{if(e.key==="Enter"){const q=e.target.value.toLowerCase();const match=Object.keys(moduleInfo).find(k=>moduleInfo[k][0].toLowerCase().includes(q)||k.includes(q));if(match)setPage(match);else notify("No matching module. Try customers, orders or delivery.")}});
-  $("#dateRange").addEventListener("click",()=>notify("Date filters will use live reporting data after API connection."));
   document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){e.preventDefault();$("#globalSearch").focus()}if(e.key==="Escape")closeModal()});
   const now=new Date();$("#todayLabel").textContent=now.toLocaleDateString("en-IN",{weekday:"long",day:"2-digit",month:"long",year:"numeric"}).toUpperCase();
   const initial=location.hash.slice(1);if(initial&&moduleInfo[initial])setPage(initial);
