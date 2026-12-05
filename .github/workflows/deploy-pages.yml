@@ -4,9 +4,7 @@ on:
   push:
     branches:
       - aquanic-erp-dev
-    paths:
-      - "frontend/**"
-      - ".github/workflows/deploy-pages.yml"
+      - main
   workflow_dispatch:
 
 permissions:
@@ -15,24 +13,34 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: github-pages
   cancel-in-progress: true
 
 jobs:
-  build:
+  deploy:
+    name: Publish static frontend
+    runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
     steps:
-      - name: Checkout development branch
+      - name: Checkout repository
         uses: actions/checkout@v4
-      - name: Configure Pages
+
+      - name: Verify Pages entry point
+        run: |
+          test -f frontend/index.html
+          test -f frontend/styles.css
+          test -f frontend/app.js
+
+      - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
+
       - name: Upload frontend artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v4
         with:
           path: frontend
+
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
