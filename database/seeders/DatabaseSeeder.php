@@ -24,7 +24,7 @@ class DatabaseSeeder extends Seeder
             'orders'=>['view','create','confirm','cancel','assign'],'inventory'=>['view','receive','transfer','adjust'],
             'jars'=>['view','transfer','reconcile','adjust'],'delivery'=>['view','assign','complete'],
             'payments'=>['view','collect','refund'],'accounts'=>['view','create_voucher','post_voucher','reports'],
-            'purchases'=>['view','create','receive'],'staff'=>['view','create','update','permissions'],'settings'=>['view','update'],
+            'purchases'=>['view','create','receive'],'suppliers'=>['view','create','update'],'staff'=>['view','create','update','permissions'],'settings'=>['view','update'],
         ];
         foreach ($modules as $module=>$actions) foreach ($actions as $action) {
             $code=$module.'.'.$action;
@@ -34,9 +34,9 @@ class DatabaseSeeder extends Seeder
         $allCodes=Permission::query()->pluck('code')->all();
         $rolePermissions=[
             'admin'=>$allCodes,
-            'accountant'=>['dashboard.view','customers.view','products.view','orders.view','inventory.view','jars.view','payments.view','accounts.view','accounts.create_voucher','accounts.post_voucher','accounts.reports','purchases.view'],
+            'accountant'=>['dashboard.view','customers.view','products.view','orders.view','inventory.view','jars.view','payments.view','accounts.view','accounts.create_voucher','accounts.post_voucher','accounts.reports','purchases.view','suppliers.view'],
             'order_manager'=>['dashboard.view','customers.view','customers.create','customers.update','products.view','orders.view','orders.create','orders.confirm','orders.cancel','orders.assign','delivery.view'],
-            'inventory_manager'=>['dashboard.view','products.view','products.create','products.update','inventory.view','inventory.receive','inventory.transfer','inventory.adjust','jars.view','jars.transfer','jars.reconcile','jars.adjust','purchases.view','purchases.create','purchases.receive'],
+            'inventory_manager'=>['dashboard.view','products.view','products.create','products.update','inventory.view','inventory.receive','inventory.transfer','inventory.adjust','jars.view','jars.transfer','jars.reconcile','jars.adjust','purchases.view','purchases.create','purchases.receive','suppliers.view','suppliers.create','suppliers.update'],
             'delivery_manager'=>['dashboard.view','customers.view','orders.view','orders.assign','delivery.view','delivery.assign','delivery.complete','jars.view','jars.transfer','payments.view','payments.collect'],
             'delivery_staff'=>['dashboard.view','customers.view','delivery.view','delivery.complete','jars.view','jars.transfer','payments.collect'],
             'viewer'=>array_values(array_filter($allCodes,fn($code)=>str_ends_with($code,'.view'))),
@@ -51,6 +51,10 @@ class DatabaseSeeder extends Seeder
         }
         foreach([['Jar','JAR','jar'],['Litre','LTR','L'],['Piece','PCS','pcs']] as [$name,$code,$symbol]){
             Unit::firstOrCreate(['code'=>$code],['name'=>$name,'symbol'=>$symbol]);
+        }
+
+        foreach ([['WH-MAIN','Main Warehouse','warehouse'],['VEHICLE','Delivery Vehicle','vehicle'],['CUSTOMER','Customer Custody','customer'],['SUPPLIER','Supplier Location','supplier'],['DAMAGED','Damaged Stock','damaged'],['LOST','Lost Stock','lost']] as [$code,$name,$type]) {
+            DB::table('inventory_locations')->updateOrInsert(['code'=>$code],['name'=>$name,'location_type'=>$type,'is_active'=>true,'updated_at'=>now(),'created_at'=>now()]);
         }
 
         DB::table('financial_years')->updateOrInsert(
