@@ -83,6 +83,20 @@
     $("#createForm").onsubmit=e=>{e.preventDefault();closeModal();notify("Preview only: connect the API to save this record.");};
   }
   function closeModal(){modal.hidden=true}
+  const authScreen=$("#authScreen");
+  $("#previewEntry").addEventListener("click",()=>{authScreen.classList.add("auth-hidden");notify("Preview workspace opened. Sample records are not saved.");});
+  $("#loginForm").addEventListener("submit",async e=>{
+    e.preventDefault();
+    const message=$("#loginMessage");
+    if(!config.apiBaseUrl){message.textContent="The secure backend is not connected yet. Use preview mode for now; live login will activate after API deployment.";return;}
+    const button=$(".auth-submit");button.disabled=true;button.textContent="Signing in…";message.textContent="";
+    try{
+      const response=await fetch(config.apiBaseUrl.replace(/\\/$/,"")+"/auth/login",{method:"POST",headers:{"Accept":"application/json","Content-Type":"application/json"},body:JSON.stringify({email:$("#loginEmail").value,password:$("#loginPassword").value,device_name:"Fieldflow Web"})});
+      const data=await response.json();if(!response.ok)throw new Error(data.message||"Unable to sign in.");
+      sessionStorage.setItem("fieldflow_token",data.token);sessionStorage.setItem("fieldflow_user",JSON.stringify(data.user||{}));
+      authScreen.classList.add("auth-hidden");notify("Signed in. Your account permissions will be applied by the server.");
+    }catch(error){message.textContent=error.message;}finally{button.disabled=false;button.textContent="Sign in securely →";}
+  });
   $("#closeModal").addEventListener("click",closeModal);
   modal.addEventListener("click",e=>{if(e.target===modal)closeModal()});
   $$(".nav-item").forEach(b=>b.addEventListener("click",()=>setPage(b.dataset.page)));
