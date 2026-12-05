@@ -21,7 +21,7 @@ class DatabaseSeeder extends Seeder
         foreach ($roles as [$name,$code]) Role::firstOrCreate(['code'=>$code],['name'=>$name,'is_system'=>true]);
 
         $modules = [
-            'dashboard'=>['view'],'customers'=>['view','create','update','delete'],'products'=>['view','create','update','delete'],
+            'dashboard'=>['view'],'leads'=>['view','create','update','convert'],'customers'=>['view','create','update','delete'],'products'=>['view','create','update','delete'],
             'orders'=>['view','create','confirm','cancel','assign'],'inventory'=>['view','receive','transfer','adjust'],
             'jars'=>['view','transfer','reconcile','adjust'],'delivery'=>['view','assign','complete'],
             'payments'=>['view','collect','refund'],'accounts'=>['view','create_voucher','post_voucher','reports'],
@@ -36,7 +36,7 @@ class DatabaseSeeder extends Seeder
         $rolePermissions=[
             'admin'=>$allCodes,
             'accountant'=>['dashboard.view','customers.view','products.view','orders.view','inventory.view','jars.view','payments.view','accounts.view','accounts.create_voucher','accounts.post_voucher','accounts.reports','purchases.view','suppliers.view'],
-            'order_manager'=>['dashboard.view','customers.view','customers.create','customers.update','products.view','orders.view','orders.create','orders.confirm','orders.cancel','orders.assign','delivery.view'],
+            'order_manager'=>['dashboard.view','leads.view','leads.create','leads.update','leads.convert','customers.view','customers.create','customers.update','products.view','orders.view','orders.create','orders.confirm','orders.cancel','orders.assign','delivery.view'],
             'inventory_manager'=>['dashboard.view','products.view','products.create','products.update','inventory.view','inventory.receive','inventory.transfer','inventory.adjust','jars.view','jars.transfer','jars.reconcile','jars.adjust','purchases.view','purchases.create','purchases.receive','suppliers.view','suppliers.create','suppliers.update'],
             'delivery_manager'=>['dashboard.view','customers.view','orders.view','orders.assign','delivery.view','delivery.assign','delivery.complete','jars.view','jars.transfer','payments.view','payments.collect'],
             'delivery_staff'=>['dashboard.view','customers.view','delivery.view','delivery.complete','jars.view','jars.transfer','payments.collect'],
