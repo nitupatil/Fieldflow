@@ -1,7 +1,9 @@
 <?php
 namespace Database\Seeders;
 use App\Models\Permission;
+use App\Models\ProductCategory;
 use App\Models\Role;
+use App\Models\Unit;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -29,20 +31,26 @@ class DatabaseSeeder extends Seeder
             Permission::firstOrCreate(['code'=>$code],['name'=>ucfirst(str_replace('_',' ',$action)).' '.ucfirst($module),'module'=>$module]);
         }
 
-        $allCodes = Permission::query()->pluck('code')->all();
-        $rolePermissions = [
-            'admin' => $allCodes,
-            'accountant' => ['dashboard.view','customers.view','products.view','orders.view','inventory.view','jars.view','payments.view','accounts.view','accounts.create_voucher','accounts.post_voucher','accounts.reports','purchases.view'],
-            'order_manager' => ['dashboard.view','customers.view','customers.create','customers.update','products.view','orders.view','orders.create','orders.confirm','orders.cancel','orders.assign','delivery.view'],
-            'inventory_manager' => ['dashboard.view','products.view','products.create','products.update','inventory.view','inventory.receive','inventory.transfer','inventory.adjust','jars.view','jars.transfer','jars.reconcile','jars.adjust','purchases.view','purchases.create','purchases.receive'],
-            'delivery_manager' => ['dashboard.view','customers.view','orders.view','orders.assign','delivery.view','delivery.assign','delivery.complete','jars.view','jars.transfer','payments.view','payments.collect'],
-            'delivery_staff' => ['dashboard.view','customers.view','delivery.view','delivery.complete','jars.view','jars.transfer','payments.collect'],
-            'viewer' => array_values(array_filter($allCodes, fn($code)=>str_ends_with($code,'.view'))),
+        $allCodes=Permission::query()->pluck('code')->all();
+        $rolePermissions=[
+            'admin'=>$allCodes,
+            'accountant'=>['dashboard.view','customers.view','products.view','orders.view','inventory.view','jars.view','payments.view','accounts.view','accounts.create_voucher','accounts.post_voucher','accounts.reports','purchases.view'],
+            'order_manager'=>['dashboard.view','customers.view','customers.create','customers.update','products.view','orders.view','orders.create','orders.confirm','orders.cancel','orders.assign','delivery.view'],
+            'inventory_manager'=>['dashboard.view','products.view','products.create','products.update','inventory.view','inventory.receive','inventory.transfer','inventory.adjust','jars.view','jars.transfer','jars.reconcile','jars.adjust','purchases.view','purchases.create','purchases.receive'],
+            'delivery_manager'=>['dashboard.view','customers.view','orders.view','orders.assign','delivery.view','delivery.assign','delivery.complete','jars.view','jars.transfer','payments.view','payments.collect'],
+            'delivery_staff'=>['dashboard.view','customers.view','delivery.view','delivery.complete','jars.view','jars.transfer','payments.collect'],
+            'viewer'=>array_values(array_filter($allCodes,fn($code)=>str_ends_with($code,'.view'))),
         ];
-        foreach ($rolePermissions as $roleCode=>$codes) {
+        foreach($rolePermissions as $roleCode=>$codes){
             $role=Role::where('code',$roleCode)->first();
-            $ids=Permission::whereIn('code',$codes)->pluck('id');
-            $role->permissions()->sync($ids);
+            $role->permissions()->sync(Permission::whereIn('code',$codes)->pluck('id'));
+        }
+
+        foreach([['Drinking Water','water'],['Reusable Jars','jars'],['Other Products','other'],['Services','services']] as [$name,$code]){
+            ProductCategory::firstOrCreate(['code'=>$code],['name'=>$name,'is_active'=>true]);
+        }
+        foreach([['Jar','JAR','jar'],['Litre','LTR','L'],['Piece','PCS','pcs']] as [$name,$code,$symbol]){
+            Unit::firstOrCreate(['code'=>$code],['name'=>$name,'symbol'=>$symbol]);
         }
 
         DB::table('financial_years')->updateOrInsert(
@@ -50,13 +58,11 @@ class DatabaseSeeder extends Seeder
             ['starts_on'=>'2026-04-01','ends_on'=>'2027-03-31','status'=>'open','updated_at'=>now(),'created_at'=>now()]
         );
 
-        $email=env('AQUANIC_ADMIN_EMAIL');
-        $password=env('AQUANIC_ADMIN_PASSWORD');
-        if ($email && $password) {
+        $email=env('AQUANIC_ADMIN_EMAIL'); $password=env('AQUANIC_ADMIN_PASSWORD');
+        if($email && $password){
             $admin=User::firstOrCreate(['email'=>$email],[
                 'name'=>env('AQUANIC_ADMIN_NAME','Aquanic Super Admin'),
-                'password'=>Hash::make($password),
-                'status'=>'active',
+                'password'=>Hash::make($password),'status'=>'active',
             ]);
             $admin->roles()->syncWithoutDetaching([Role::where('code','super_admin')->value('id')]);
         }
