@@ -52,7 +52,7 @@
   }
   function tableMarkup(page){
     const rows=sessionStorage.getItem("fieldflow_token")?[]:(demoRows[page]||[]);
-    if(!rows.length)return '<div class="empty-state"><strong>Nothing to show yet</strong><p>Connect the Fieldflow API to load your live records.</p></div>';
+    if(!rows.length)return '<div class="empty-state"><strong>Nothing to show yet</strong><p>Your live records will appear here when available.</p></div>';
     const headers=page==="orders"?["ORDER ID","CUSTOMER","DATE","AMOUNT","STATUS"]:page==="customers"?["CUSTOMER ID","CUSTOMER","PHONE","LOCATION","STATUS"]:page==="products"?["SKU","PRODUCT","UNIT","SELLING PRICE","STATUS"]:page==="leads"?["LEAD ID","NAME","PHONE","AREA","STAGE"]:page==="delivery"?["RUN ID","CUSTOMER","DELIVERY","ASSIGNED TO","STATUS"]:["SUPPLIER ID","SUPPLIER","PHONE","LOCATION","STATUS"];
     return '<table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join("")+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map((v,i)=>'<td>'+(i===0?'<b class="order-id">'+v+'</b>':i===row.length-1?'<span class="pill '+(String(v).toLowerCase().includes("deliver")||v==="Active"?"delivered":String(v).toLowerCase().includes("progress")||v==="Follow-up"?"in-progress":"pending")+'">'+v+'</span>':v)+'</td>').join("")+'</tr>').join("")+'</tbody></table>';
   }
@@ -156,7 +156,8 @@
     if(!active){const first=$(".nav-item:not([hidden])");if(first)first.click();}
   }
   const authScreen=$("#authScreen");
-  $("#previewEntry").hidden=!config.previewMode;\n  $("#previewEntry").addEventListener("click",()=>{authScreen.classList.add("auth-hidden");notify("Preview workspace opened. Sample records are not saved.");});
+  $("#previewEntry").hidden=!config.previewMode;
+  $("#previewEntry").addEventListener("click",()=>{authScreen.classList.add("auth-hidden");notify("Preview workspace opened. Sample records are not saved.");});
   async function enterFieldflowWorkspace(user, accessToken){
     if(!supabaseClient) throw new Error("Supabase client could not load. Refresh the page and try again.");
     const {data:member,error:memberError}=await supabaseClient.from("organization_members").select("role,active").eq("user_id",user.id).eq("active",true).maybeSingle();
@@ -222,7 +223,7 @@
   $$(".nav-item").forEach(b=>b.addEventListener("click",()=>setPage(b.dataset.page)));
   $$("[data-page-link]").forEach(b=>b.addEventListener("click",()=>setPage(b.dataset.pageLink)));
   bindDashboardActions();
-  $("#connectInfo").addEventListener("click",()=>notify("API setup: deploy Laravel, set apiBaseUrl in frontend/config.js, then disable previewMode."));
+  $("#connectInfo").addEventListener("click",()=>notify("Supabase is connected. Live module workflows are being enabled in stages."));
   $("#mobileMenu").addEventListener("click",()=>{$("#sidebar").classList.toggle("open");$(".mobile-overlay")?.classList.toggle("show")});
   $("#globalSearch").addEventListener("keydown",e=>{if(e.key==="Enter"){const q=e.target.value.toLowerCase();const match=Object.keys(moduleInfo).find(k=>moduleInfo[k][0].toLowerCase().includes(q)||k.includes(q));if(match)setPage(match);else notify("No matching module. Try customers, orders or delivery.")}});
   document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){e.preventDefault();$("#globalSearch").focus()}if(e.key==="Escape")closeModal()});
