@@ -23,22 +23,22 @@
       <div class="workspace-switch"><span class="workspace-avatar">A</span><span><b>Aquanic</b><small>Operations workspace</small></span><span class="chevron">⌄</span></div>
       <nav class="nav" aria-label="Main navigation">
         <div class="nav-caption">OVERVIEW</div>
-        <button class="nav-item active" data-page="dashboard"><span class="nav-icon">▦</span>Dashboard</button>
+        <button class="nav-item active" data-page="dashboard" data-permission="dashboard.view"><span class="nav-icon">▦</span>Dashboard</button>
         <div class="nav-caption">OPERATIONS</div>
-        <button class="nav-item" data-page="orders"><span class="nav-icon">▤</span>Orders <span class="nav-count">12</span></button>
-        <button class="nav-item" data-page="pos"><span class="nav-icon">▣</span>Point of sale</button>
-        <button class="nav-item" data-page="customers"><span class="nav-icon">♙</span>Customers</button>
-        <button class="nav-item" data-page="leads"><span class="nav-icon">⌕</span>Leads</button>
-        <button class="nav-item" data-page="delivery"><span class="nav-icon">⌁</span>Delivery</button>
-        <button class="nav-item" data-page="inventory"><span class="nav-icon">▥</span>Inventory & jars</button>
+        <button class="nav-item" data-page="orders" data-permission="orders.view"><span class="nav-icon">▤</span>Orders <span class="nav-count">12</span></button>
+        <button class="nav-item" data-page="pos" data-permission="orders.create"><span class="nav-icon">▣</span>Point of sale</button>
+        <button class="nav-item" data-page="customers" data-permission="customers.view"><span class="nav-icon">♙</span>Customers</button>
+        <button class="nav-item" data-page="leads" data-permission="leads.view"><span class="nav-icon">⌕</span>Leads</button>
+        <button class="nav-item" data-page="delivery" data-permission="delivery.view"><span class="nav-icon">⌁</span>Delivery</button>
+        <button class="nav-item" data-page="inventory" data-permission="inventory.view"><span class="nav-icon">▥</span>Inventory & jars</button>
         <div class="nav-caption">MANAGEMENT</div>
-        <button class="nav-item" data-page="products"><span class="nav-icon">◇</span>Products & pricing</button>
-        <button class="nav-item" data-page="suppliers"><span class="nav-icon">⇄</span>Suppliers & purchases</button>
-        <button class="nav-item" data-page="accounts"><span class="nav-icon">₹</span>Accounts</button>
-        <button class="nav-item" data-page="reports"><span class="nav-icon">▧</span>Reports</button>
+        <button class="nav-item" data-page="products" data-permission="products.view"><span class="nav-icon">◇</span>Products & pricing</button>
+        <button class="nav-item" data-page="suppliers" data-permission="purchases.view"><span class="nav-icon">⇄</span>Suppliers & purchases</button>
+        <button class="nav-item" data-page="accounts" data-permission="accounts.view"><span class="nav-icon">₹</span>Accounts</button>
+        <button class="nav-item" data-page="reports" data-permission="accounts.reports"><span class="nav-icon">▧</span>Reports</button>
         <div class="nav-caption">WORKSPACE ADMIN</div>
-        <button class="nav-item" data-page="staff"><span class="nav-icon">♧</span>Staff & permissions</button>
-        <button class="nav-item" data-page="settings"><span class="nav-icon">⚙</span>Settings</button>
+        <button class="nav-item" data-page="staff" data-permission="staff.view"><span class="nav-icon">♧</span>Staff & permissions</button>
+        <button class="nav-item" data-page="settings" data-permission="settings.view"><span class="nav-icon">⚙</span>Settings</button>
       </nav>
       <div class="sidebar-bottom">
         <div class="help-card"><span class="help-orb">?</span><div><b>Need a hand?</b><small>Visit the help centre</small></div><span>↗</span></div>
