@@ -93,6 +93,13 @@
     if(range)range.onclick=()=>notify("Date filters will use live reporting data after API connection.");
   }
   function closeModal(){modal.hidden=true}
+  function applyPermissions(codes,user){
+    const allowed=new Set(codes||[]);
+    $(".nav-item[data-permission]").forEach(item=>{item.hidden=!allowed.has(item.dataset.permission);});
+    if(user&&user.name){const name=$(".profile-meta b");if(name)name.textContent=user.name;}
+    const active=$(".nav-item.active:not([hidden])");
+    if(!active){const first=$(".nav-item:not([hidden])");if(first)first.click();}
+  }
   const authScreen=$("#authScreen");
   $("#previewEntry").addEventListener("click",()=>{authScreen.classList.add("auth-hidden");notify("Preview workspace opened. Sample records are not saved.");});
   $("#loginForm").addEventListener("submit",async e=>{
@@ -123,5 +130,14 @@
     get configured(){return Boolean(config.apiBaseUrl)},
     async request(path,options={}){if(!config.apiBaseUrl)throw new Error("Fieldflow API is not configured. Preview mode is active.");const token=sessionStorage.getItem("fieldflow_token");const response=await fetch(config.apiBaseUrl.replace(/\/$/,"")+path,{...options,headers:{"Accept":"application/json","Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{}),...(options.headers||{})}});if(!response.ok)throw new Error("API request failed ("+response.status+").");return response.status===204?null:response.json()}
   };
+  if(config.apiBaseUrl&&sessionStorage.getItem("fieldflow_token")){
+    window.FieldflowAPI.request("/auth/me").then(data=>{
+      applyPermissions(data.permissions||[],data.user||{});
+      authScreen.classList.add("auth-hidden");
+    }).catch(()=>{
+      sessionStorage.removeItem("fieldflow_token");
+      sessionStorage.removeItem("fieldflow_user");
+    });
+  }
   if(config.apiBaseUrl&&config.previewMode)notify("API URL configured. Preview mode remains enabled until live authentication is verified.");
 })();
