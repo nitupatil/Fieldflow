@@ -158,6 +158,23 @@
   const authScreen=$("#authScreen");
   $("#previewEntry").hidden=!config.previewMode;
   $("#previewEntry").addEventListener("click",()=>{authScreen.classList.add("auth-hidden");notify("Preview workspace opened. Sample records are not saved.");});
+  async function loadDashboardData(){
+    if(!supabaseClient)return;
+    const {data,error}=await supabaseClient.rpc("fieldflow_dashboard_summary");
+    if(error){notify("Dashboard data could not be loaded: "+error.message);return;}
+    const stats=$("#statsGrid .stat-value");
+    if(stats[0])stats[0].textContent="₹"+Number(data.total_sales||0).toLocaleString("en-IN",{maximumFractionDigits:2});
+    if(stats[1])stats[1].textContent=Number(data.orders_count||0).toLocaleString("en-IN");
+    if(stats[2])stats[2].textContent=Number(data.active_customers||0).toLocaleString("en-IN");
+    if(stats[3])stats[3].textContent=Number(data.pending_deliveries||0).toLocaleString("en-IN");
+    const salesSummary=$(".chart-summary strong");if(salesSummary)salesSummary.textContent="₹"+Number(data.total_sales||0).toLocaleString("en-IN",{maximumFractionDigits:2});
+    const orderDonut=$(".donut strong");if(orderDonut)orderDonut.textContent=Number(data.orders_count||0).toLocaleString("en-IN");
+    const tbody=$("#recentOrders");
+    if(tbody){
+      const orders=data.recent_orders||[];
+      tbody.innerHTML=orders.length?orders.map(o=>'<tr><td><b class="order-id">'+escapeHtml(o.order_number)+'</b></td><td>'+escapeHtml(o.customer_name)+'</td><td>'+new Date(o.ordered_at).toLocaleString("en-IN",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"})+'</td><td><b>₹'+Number(o.grand_total||0).toLocaleString("en-IN")+'</b></td><td><span class="pill '+(o.status==="delivered"?"delivered":o.status==="dispatched"?"in-progress":"pending")+'">'+escapeHtml(titleCase(o.status))+'</span></td></tr>').join(""):'<tr><td colspan="5">No live orders yet</td></tr>';
+    }
+  }
   async function enterFieldflowWorkspace(user, accessToken){
     if(!supabaseClient) throw new Error("Supabase client could not load. Refresh the page and try again.");
     const {data:member,error:memberError}=await supabaseClient.from("organization_members").select("role,active").eq("user_id",user.id).eq("active",true).maybeSingle();
@@ -188,7 +205,7 @@
       const {data,error}=await supabaseClient.auth.signInWithPassword({email:$("#loginEmail").value.trim(),password:$("#loginPassword").value});
       if(error)throw error;
       await enterFieldflowWorkspace(data.user,data.session.access_token);
-    }catch(error){message.textContent=error.message||"Unable to sign in.";}finally{button.disabled=false;button.textContent="Sign in securely →";}
+    }catch(error){await supabaseClient.auth.signOut();message.textContent=error.message||"Unable to sign in.";}finally{button.disabled=false;button.textContent="Sign in securely →";}
   });
   $("#setupAdminToggle").addEventListener("click",()=>{
     const form=$("#setupAdminForm");form.hidden=!form.hidden;
