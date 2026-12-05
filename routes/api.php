@@ -3,6 +3,8 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CustomerController;
 use App\Http\Controllers\Api\V1\CustomerProductPriceController;
 use App\Http\Controllers\Api\V1\ProductController;
+use App\Http\Controllers\Api\V1\SupplierController;
+use App\Http\Controllers\Api\V1\PurchaseOrderController;
 use Illuminate\Support\Facades\Route;
 Route::prefix('v1')->group(function (): void {
     Route::post('/auth/login',[AuthController::class,'login'])->middleware('throttle:login');
@@ -20,5 +22,15 @@ Route::prefix('v1')->group(function (): void {
         Route::post('/products',[ProductController::class,'store'])->middleware('permission:products.create');
         Route::get('/products/{product}',[ProductController::class,'show'])->middleware('permission:products.view');
         Route::patch('/products/{product}',[ProductController::class,'update'])->middleware('permission:products.update');
+
+        Route::get('/suppliers',[SupplierController::class,'index'])->middleware('permission:purchases.view');
+        Route::post('/suppliers',[SupplierController::class,'store'])->middleware('permission:purchases.create');
+        Route::get('/suppliers/{supplier}',[SupplierController::class,'show'])->middleware('permission:purchases.view');
+        Route::patch('/suppliers/{supplier}',[SupplierController::class,'update'])->middleware('permission:purchases.create');
+        Route::get('/purchases/orders',[PurchaseOrderController::class,'index'])->middleware('permission:purchases.view');
+        Route::post('/purchases/orders',[PurchaseOrderController::class,'store'])->middleware('permission:purchases.create');
+        Route::get('/purchases/orders/{purchaseOrder}',[PurchaseOrderController::class,'show'])->middleware('permission:purchases.view');
+        Route::post('/purchases/orders/{purchaseOrder}/approve',[PurchaseOrderController::class,'approve'])->middleware('permission:purchases.create');
+        Route::post('/purchases/orders/{purchaseOrder}/receipts',[PurchaseOrderController::class,'receive'])->middleware('permission:purchases.receive');
     });
 });
