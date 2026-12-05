@@ -4,3 +4,24 @@
 
 /* Keep the one-time administrator form collapsed until explicitly opened. */
 #setupAdminForm[hidden] { display: none !important; }
+
+
+/* Authentication screen: allow the complete sign-in/setup form to scroll on short viewports. */
+.auth-screen{
+  overflow-y:auto;
+  overflow-x:hidden;
+  -webkit-overflow-scrolling:touch;
+  grid-template-rows:minmax(100vh,max-content);
+  grid-template-rows:minmax(100svh,max-content);
+  align-items:center;
+}
+.auth-card{
+  align-self:center;
+  margin:0 auto;
+  padding:32px 0;
+}
+.auth-side{min-height:100vh;}
+@media(max-width:800px){
+  .auth-screen{grid-template-rows:minmax(100vh,max-content);grid-template-rows:minmax(100svh,max-content);}
+  .auth-card{align-self:start;margin:0 auto;padding:28px 0 38px;}
+}
