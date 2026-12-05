@@ -50,7 +50,7 @@ return new class extends Migration {
             $t->decimal('average_unit_cost',14,4)->default(0);$t->timestamps();$t->unique(['location_id','product_id']);
         });
         Schema::create('stock_movements',function(Blueprint $t){
-            $t->id();$t->string('movement_number',36)->unique();$t->foreignId('product_id')->constrained()->restrictOnDelete();
+            $t->id();$t->string('movement_number',48)->unique();$t->foreignId('product_id')->constrained()->restrictOnDelete();
             $t->foreignId('from_location_id')->nullable()->constrained('inventory_locations')->restrictOnDelete();
             $t->foreignId('to_location_id')->nullable()->constrained('inventory_locations')->restrictOnDelete();
             $t->enum('movement_type',['receipt','issue','transfer','adjustment','sale','return'])->index();
