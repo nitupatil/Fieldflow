@@ -1,0 +1,56 @@
+name: Aquanic backend tests
+on:
+  push:
+    branches: [aquanic-erp-dev]
+  pull_request:
+    branches: [main, aquanic-erp-dev]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, pdo_sqlite, sqlite3, bcmath, ctype, fileinfo, json, openssl, tokenizer, xml
+          coverage: none
+
+      - name: Validate Composer manifest
+        run: composer validate --no-check-publish
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Prepare CI environment
+        run: |
+          cp .env.example .env
+          mkdir -p database
+          touch database/testing.sqlite
+          {
+            echo "APP_ENV=testing"
+            echo "APP_DEBUG=true"
+            echo "DB_CONNECTION=sqlite"
+            echo "DB_DATABASE=database/testing.sqlite"
+            echo "CACHE_STORE=array"
+            echo "SESSION_DRIVER=array"
+            echo "QUEUE_CONNECTION=sync"
+          } >> .env
+
+      - name: Prepare application key
+        run: php artisan key:generate --force
+
+      - name: Run migrations and seeders
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: sqlite
+          DB_DATABASE: database/testing.sqlite
+        run: php artisan migrate:fresh --seed --force
+
+      - name: Run test suite
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: sqlite
+          DB_DATABASE: database/testing.sqlite
+        run: php artisan test
