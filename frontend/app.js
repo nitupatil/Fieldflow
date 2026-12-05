@@ -51,20 +51,21 @@
     if(!$("#statsGrid")){content.innerHTML=dashboardMarkup;bindDashboardActions();}
   }
   function tableMarkup(page){
-    const rows=demoRows[page]||[];
+    const rows=sessionStorage.getItem("fieldflow_token")?[]:(demoRows[page]||[]);
     if(!rows.length)return '<div class="empty-state"><strong>Nothing to show yet</strong><p>Connect the Fieldflow API to load your live records.</p></div>';
     const headers=page==="orders"?["ORDER ID","CUSTOMER","DATE","AMOUNT","STATUS"]:page==="customers"?["CUSTOMER ID","CUSTOMER","PHONE","LOCATION","STATUS"]:page==="products"?["SKU","PRODUCT","UNIT","SELLING PRICE","STATUS"]:page==="leads"?["LEAD ID","NAME","PHONE","AREA","STAGE"]:page==="delivery"?["RUN ID","CUSTOMER","DELIVERY","ASSIGNED TO","STATUS"]:["SUPPLIER ID","SUPPLIER","PHONE","LOCATION","STATUS"];
     return '<table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join("")+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map((v,i)=>'<td>'+(i===0?'<b class="order-id">'+v+'</b>':i===row.length-1?'<span class="pill '+(String(v).toLowerCase().includes("deliver")||v==="Active"?"delivered":String(v).toLowerCase().includes("progress")||v==="Follow-up"?"in-progress":"pending")+'">'+v+'</span>':v)+'</td>').join("")+'</tr>').join("")+'</tbody></table>';
   }
   function escapeHtml(value){return String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));}
   async function loadModuleData(page){
-    if(!config.apiBaseUrl||!sessionStorage.getItem("fieldflow_token")||!window.FieldflowAPI)return;
+    if(!supabaseClient||!sessionStorage.getItem("fieldflow_token"))return;
     const definitions={
-      customers:{path:"/customers",headers:["CUSTOMER ID","CUSTOMER","PHONE","LOCATION","STATUS"],map:r=>[r.code,r.name,r.phone,r.addresses?.[0]?.area||r.addresses?.[0]?.city||"—",r.status]},
-      products:{path:"/products",headers:["SKU","PRODUCT","UNIT","SELLING PRICE","STATUS"],map:r=>[r.sku,r.name,r.unit?.name||"—",r.selling_price==null?"—":"₹"+Number(r.selling_price).toLocaleString("en-IN"),r.status]},
-      orders:{path:"/orders",headers:["ORDER ID","CUSTOMER","ORDERED AT","TOTAL","STATUS"],map:r=>[r.order_number,r.customer?.name||"—",r.ordered_at?new Date(r.ordered_at).toLocaleDateString("en-IN"):"—","₹"+Number(r.grand_total||0).toLocaleString("en-IN"),r.status]},
-      suppliers:{path:"/suppliers",headers:["SUPPLIER ID","SUPPLIER","PHONE","LOCATION","STATUS"],map:r=>[r.code,r.name,r.phone||"—",r.address||"—",r.status]},
-      inventory:{path:"/jars/balances",headers:["JAR TYPE","HOLDER","CONDITION","QUANTITY"],map:r=>[r.jar_type?.name||"Reusable jar",r.holder_type+(r.holder_id?" #"+r.holder_id:""),r.condition,r.quantity]}
+      customers:{query:()=>supabaseClient.from("customers").select("id,code,name,phone,status,customer_addresses(area,city)").order("created_at",{ascending:false}).limit(50),headers:["CUSTOMER ID","CUSTOMER","PHONE","LOCATION","STATUS"],map:r=>[r.code,r.name,r.phone,r.customer_addresses?.[0]?.area||r.customer_addresses?.[0]?.city||"—",r.status]},
+      products:{query:()=>supabaseClient.from("products").select("sku,name,status,unit:units(name),prices:product_prices(price,valid_from,valid_until)").order("name").limit(50),headers:["SKU","PRODUCT","UNIT","SELLING PRICE","STATUS"],map:r=>{const p=(r.prices||[]).filter(x=>x.valid_from<=new Date().toISOString().slice(0,10)&&(!x.valid_until||x.valid_until>=new Date().toISOString().slice(0,10))).sort((a,b)=>b.valid_from.localeCompare(a.valid_from))[0];return [r.sku,r.name,r.unit?.name||"—",p?"₹"+Number(p.price).toLocaleString("en-IN"):"—",r.status]}},
+      orders:{query:()=>supabaseClient.from("orders").select("order_number,customer:customers(name),ordered_at,grand_total,status").order("ordered_at",{ascending:false}).limit(50),headers:["ORDER ID","CUSTOMER","ORDERED AT","TOTAL","STATUS"],map:r=>[r.order_number,r.customer?.name||"—",r.ordered_at?new Date(r.ordered_at).toLocaleDateString("en-IN"):"—","₹"+Number(r.grand_total||0).toLocaleString("en-IN"),r.status]},
+      suppliers:{query:()=>supabaseClient.from("suppliers").select("code,name,phone,address,status").order("created_at",{ascending:false}).limit(50),headers:["SUPPLIER ID","SUPPLIER","PHONE","LOCATION","STATUS"],map:r=>[r.code,r.name,r.phone||"—",r.address||"—",r.status]},
+      inventory:{query:()=>supabaseClient.from("jar_balances").select("holder_type,holder_id,condition,quantity,jar_type:jar_types(name)").order("holder_type").limit(100),headers:["JAR TYPE","HOLDER","CONDITION","QUANTITY"],map:r=>[r.jar_type?.name||"Reusable jar",r.holder_type+(r.holder_id?" #"+r.holder_id:""),r.condition,r.quantity]},
+      leads:{query:()=>supabaseClient.from("leads").select("lead_number,name,phone,area,status").order("created_at",{ascending:false}).limit(50),headers:["LEAD ID","NAME","PHONE","AREA","STAGE"],map:r=>[r.lead_number,r.name,r.phone||"—",r.area||"—",r.status]}
     };
     const def=definitions[page];if(!def)return;
     const table=$("#moduleTable");if(!table)return;
@@ -79,13 +80,13 @@
   function renderModule(page){
     const [title,description]=moduleInfo[page];
     const addLabel={orders:"New order",pos:"New sale",customers:"Add customer",leads:"Add lead",delivery:"Create delivery run",inventory:"Record movement",products:"Add product",suppliers:"Add supplier",accounts:"Record transaction",reports:"Export report",staff:"Invite staff",settings:"Save settings"}[page];
-    content.innerHTML='<div class="page-heading"><div><div class="eyebrow">AQUANIC WORKSPACE / '+title.toUpperCase()+'</div><h1>'+title+'</h1><p>'+description+'</p></div><div class="heading-actions"><button class="button button-light" id="moduleRefresh">↻ &nbsp; Refresh</button><button class="button button-primary" id="moduleCreate">＋ &nbsp; '+addLabel+'</button></div></div><div class="panel" style="margin-bottom:15px"><div class="panel-heading"><div><h2>'+title+' overview</h2><p>Preview records · connect the API for live data and transactions</p></div><span class="pill pending">PREVIEW DATA</span></div></div><div class="module-toolbar"><input class="module-search" id="moduleSearch" placeholder="Search '+title.toLowerCase()+'..." type="search"><span class="eyebrow">'+(demoRows[page]?.length||0)+' SAMPLE RECORDS</span></div><div class="module-table" id="moduleTable">'+tableMarkup(page)+'</div><footer class="page-footer"><span>© 2026 Fieldflow · Aquanic</span><span>Preview environment</span></footer>';
+    content.innerHTML='<div class="page-heading"><div><div class="eyebrow">AQUANIC WORKSPACE / '+title.toUpperCase()+'</div><h1>'+title+'</h1><p>'+description+'</p></div><div class="heading-actions"><button class="button button-light" id="moduleRefresh">↻ &nbsp; Refresh</button><button class="button button-primary" id="moduleCreate">＋ &nbsp; '+addLabel+'</button></div></div><div class="panel" style="margin-bottom:15px"><div class="panel-heading"><div><h2>'+title+' overview</h2><p>Preview records · connect the API for live data and transactions</p></div><span class="pill delivered">LIVE DATA</span></div></div><div class="module-toolbar"><input class="module-search" id="moduleSearch" placeholder="Search '+title.toLowerCase()+'..." type="search"><span class="eyebrow">'+(demoRows[page]?.length||0)+' SAMPLE RECORDS</span></div><div class="module-table" id="moduleTable">'+tableMarkup(page)+'</div><footer class="page-footer"><span>© 2026 Fieldflow · Aquanic</span><span>Preview environment</span></footer>';
     const createPermission={orders:"orders.create",pos:"orders.create",customers:"customers.create",leads:"leads.create",delivery:"delivery.assign",inventory:"inventory.receive",products:"products.create",suppliers:"purchases.create",accounts:"accounts.create_voucher",reports:"accounts.reports",staff:"staff.create",settings:"settings.update"}[page];
     const canCreate=!sessionStorage.getItem("fieldflow_token")||new Set(JSON.parse(sessionStorage.getItem("fieldflow_permissions")||"[]")).has(createPermission);
     $("#moduleCreate").hidden=!canCreate;
     $("#moduleCreate").addEventListener("click",()=>openCreate(page));
     loadModuleData(page);
-    $("#moduleRefresh").addEventListener("click",()=>notify(config.apiBaseUrl?"Refresh requested.":"Connect the API to refresh live records."));
+    $("#moduleRefresh").addEventListener("click",()=>loadModuleData(page));
     $("#moduleSearch").addEventListener("input",e=>{$$("#moduleTable tbody tr").forEach(tr=>tr.hidden=!tr.textContent.toLowerCase().includes(e.target.value.toLowerCase()))});
   }
   function openCreate(page){
@@ -110,12 +111,28 @@
     $("#createForm").onsubmit=async e=>{
       e.preventDefault();
       const values=Object.fromEntries(new FormData(e.currentTarget).entries());
-      if(config.apiBaseUrl&&sessionStorage.getItem("fieldflow_token")&&(page==="customers"||page==="suppliers")){
+      if(supabaseClient&&sessionStorage.getItem("fieldflow_token")&&["customers","leads","suppliers","products","accounts"].includes(page)){
         try{
-          const payload=page==="customers"?{name:values.name,phone:values.phone,addresses:values.area?[{area:values.area,city:"Pune",state:"Maharashtra",is_default:true}]:[]}:{name:values.name,phone:values.phone,address:values.area||null};
-          await window.FieldflowAPI.request(page==="customers"?"/customers":"/suppliers",{method:"POST",body:JSON.stringify(payload)});
-          closeModal();notify(page==="customers"?"Customer saved successfully.":"Supplier saved successfully.");loadModuleData(page);
-        }catch(error){notify(error.message);}
+          const user=(await supabaseClient.auth.getUser()).data.user;
+          const org="a43a7998-0649-4807-8b08-d62beb3e7a0a";
+          if(page==="customers"){
+            const payload={organization_id:org,code:"CUS-"+Date.now(),name:values.name,phone:values.phone,created_by:user.id};
+            const {data:customer,error}=await supabaseClient.from("customers").insert(payload).select("id").single();
+            if(error)throw error;
+            if(values.area){const {error:addressError}=await supabaseClient.from("customer_addresses").insert({customer_id:customer.id,address_line1:values.area,area:values.area,city:"Pune",state:"Maharashtra",is_default:true});if(addressError)throw addressError;}
+          }else if(page==="leads"){
+            const {error}=await supabaseClient.from("leads").insert({organization_id:org,lead_number:"LD-"+Date.now(),name:values.name,phone:values.phone,area:values.area,status:"new",created_by:user.id});if(error)throw error;
+          }else if(page==="suppliers"){
+            const {error}=await supabaseClient.from("suppliers").insert({organization_id:org,code:"SUP-"+Date.now(),name:values.name,phone:values.phone,address:values.area||null});if(error)throw error;
+          }else if(page==="products"){
+            const {data:unit,error:unitError}=await supabaseClient.from("units").select("id").limit(1).single();if(unitError)throw unitError;
+            const {data:product,error}=await supabaseClient.from("products").insert({organization_id:org,sku:values.sku,name:values.name,unit_id:unit.id,product_type:"water"}).select("id").single();if(error)throw error;
+            if(Number(values.price)>0){const {error:priceError}=await supabaseClient.from("product_prices").insert({product_id:product.id,price:Number(values.price),valid_from:new Date().toISOString().slice(0,10)});if(priceError)throw priceError;}
+          }else if(page==="accounts"){
+            const {error}=await supabaseClient.from("expenses").insert({organization_id:org,expense_number:"EXP-"+Date.now(),category:values.type||"General",amount:Number(values.amount),expense_date:new Date().toISOString().slice(0,10),notes:values.reference||null,created_by:user.id});if(error)throw error;
+          }
+          closeModal();notify("Record saved to the Aquanic workspace.");loadModuleData(page);
+        }catch(error){notify(error.message||"Could not save this record.");}
       }else{closeModal();notify("Preview only: connect the API and sign in to save this record.");}
     };
   }
@@ -139,7 +156,7 @@
     if(!active){const first=$(".nav-item:not([hidden])");if(first)first.click();}
   }
   const authScreen=$("#authScreen");
-  $("#previewEntry").addEventListener("click",()=>{authScreen.classList.add("auth-hidden");notify("Preview workspace opened. Sample records are not saved.");});
+  $("#previewEntry").hidden=!config.previewMode;\n  $("#previewEntry").addEventListener("click",()=>{authScreen.classList.add("auth-hidden");notify("Preview workspace opened. Sample records are not saved.");});
   async function enterFieldflowWorkspace(user, accessToken){
     if(!supabaseClient) throw new Error("Supabase client could not load. Refresh the page and try again.");
     const {data:member,error:memberError}=await supabaseClient.from("organization_members").select("role,active").eq("user_id",user.id).eq("active",true).maybeSingle();
