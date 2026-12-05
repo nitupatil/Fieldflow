@@ -1,6 +1,7 @@
 <?php
 namespace Database\Seeders;
 use App\Models\Permission;
+use App\Models\JarType;
 use App\Models\ProductCategory;
 use App\Models\Role;
 use App\Models\Unit;
@@ -52,6 +53,8 @@ class DatabaseSeeder extends Seeder
         foreach([['Jar','JAR','jar'],['Litre','LTR','L'],['Piece','PCS','pcs']] as [$name,$code,$symbol]){
             Unit::firstOrCreate(['code'=>$code],['name'=>$name,'symbol'=>$symbol]);
         }
+
+        JarType::firstOrCreate(['code'=>'AQ-JAR-20L'],['name'=>'Aquanic Reusable Water Jar 20L','capacity_litres'=>20,'replacement_value'=>0,'is_active'=>true]);
 
         foreach ([['WH-MAIN','Main Warehouse','warehouse'],['VEHICLE','Delivery Vehicle','vehicle'],['CUSTOMER','Customer Custody','customer'],['SUPPLIER','Supplier Location','supplier'],['DAMAGED','Damaged Stock','damaged'],['LOST','Lost Stock','lost']] as [$code,$name,$type]) {
             DB::table('inventory_locations')->updateOrInsert(['code'=>$code],['name'=>$name,'location_type'=>$type,'is_active'=>true,'updated_at'=>now(),'created_at'=>now()]);
