@@ -71,8 +71,8 @@
     const table=$("#moduleTable");if(!table)return;
     table.innerHTML='<div class="empty-state"><strong>Loading records…</strong><p>Fetching your authorised workspace data.</p></div>';
     try{
-      const result=await window.FieldflowAPI.request(def.path);
-      const rows=Array.isArray(result)?result:(result?.data||[]);
+      const {data:rows,error}=await def.query();
+      if(error)throw error;
       if(!rows.length){table.innerHTML='<div class="empty-state"><strong>No records found</strong><p>Your live workspace has no records in this module yet.</p></div>';return;}
       table.innerHTML='<table><thead><tr>'+def.headers.map(h=>'<th>'+h+'</th>').join("")+'</tr></thead><tbody>'+rows.map(record=>'<tr>'+def.map(record).map((value,index)=>'<td>'+(index===0?'<b class="order-id">'+escapeHtml(value)+'</b>':index===def.headers.length-1?'<span class="pill '+(String(value).toLowerCase()==="active"||String(value).toLowerCase()==="confirmed"||String(value).toLowerCase()==="delivered"?"delivered":"pending")+'">'+escapeHtml(value)+'</span>':escapeHtml(value))+'</td>').join("")+'</tr>').join("")+'</tbody></table>';
     }catch(error){table.innerHTML='<div class="empty-state"><strong>Could not load records</strong><p>'+escapeHtml(error.message)+'</p></div>';}
