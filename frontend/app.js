@@ -193,7 +193,10 @@
     sessionStorage.setItem("fieldflow_token",accessToken||"supabase-session");
     sessionStorage.setItem("fieldflow_user",JSON.stringify({id:user.id,name:profile?.full_name||user.email, email:user.email,role:member.role}));
     sessionStorage.setItem("fieldflow_permissions",JSON.stringify(permissions));
-    applyPermissions(permissions,{name:profile?.full_name||user.email});\n    const roleText=member.role==="admin"?"Administrator · full access":titleCase(member.role.replace(/_/g," "));\n    const roleNode=$(".profile-meta small");if(roleNode)roleNode.textContent=roleText;\n    const initials=(profile?.full_name||user.email||"FF").split(/[\\s@._-]+/).filter(Boolean).slice(0,2).map(part=>part[0].toUpperCase()).join("");\n    const avatar=$(".profile-avatar"),topAvatar=$(".top-avatar");if(avatar)avatar.textContent=initials;if(topAvatar)topAvatar.textContent=initials;
+    applyPermissions(permissions,{name:profile?.full_name||user.email});
+    const roleText=member.role==="admin"?"Administrator · full access":titleCase(member.role.replace(/_/g," "));
+    const roleNode=$(".profile-meta small");if(roleNode)roleNode.textContent=roleText;\n    const initials=(profile?.full_name||user.email||"FF").split(/[\s@._-]+/).filter(Boolean).slice(0,2).map(part=>part[0].toUpperCase()).join("");
+    const avatar=$(".profile-avatar"),topAvatar=$(".top-avatar");if(avatar)avatar.textContent=initials;if(topAvatar)topAvatar.textContent=initials;
     authScreen.classList.add("auth-hidden");
     notify("Connected securely to Aquanic workspace.");
     setPage("dashboard");
