@@ -217,18 +217,38 @@
   $("#setupAdminForm").addEventListener("submit",async e=>{
     e.preventDefault();
     const message=$("#setupMessage"),button=e.currentTarget.querySelector("button[type=submit]");
-    if(!supabaseClient){message.textContent="Supabase could not be initialized. Refresh and try again.";return;}
-    button.disabled=true;button.textContent="Creating administrator…";message.textContent="";
+    const showSetupMessage=(text,type="info")=>{
+      message.textContent=text;
+      message.dataset.state=type;
+      message.setAttribute("role",type==="error"?"alert":"status");
+      message.classList.add("message-visible");
+      message.scrollIntoView({behavior:"smooth",block:"nearest"});
+    };
+    if(!supabaseClient){showSetupMessage("Supabase could not be initialized. Check your connection and refresh the page.","error");return;}
+    button.disabled=true;button.textContent="Creating administrator…";
+    showSetupMessage("Connecting to Supabase securely. Please keep this page open.");
     try{
+      const email=$("#setupEmail").value.trim().toLowerCase();
       const {data,error}=await supabaseClient.auth.signUp({
-        email:$("#setupEmail").value.trim(),
+        email,
         password:$("#setupPassword").value,
         options:{data:{full_name:$("#setupName").value.trim(),setup_token:$("#setupToken").value.trim()},emailRedirectTo:window.location.origin+window.location.pathname}
       });
       if(error)throw error;
-      if(data.session){await enterFieldflowWorkspace(data.user,data.session.access_token);}
-      else{message.textContent="Account created. Check your email to confirm it, then sign in. The one-time setup code can only be used once.";}
-    }catch(error){await supabaseClient.auth.signOut();message.textContent=error.message||"Administrator setup failed.";}finally{button.disabled=false;button.textContent="Create Aquanic administrator →";}
+      if(data.user && Array.isArray(data.user.identities) && data.user.identities.length===0){
+        throw new Error("This email is already registered. Try signing in, or use the password reset option.");
+      }
+      if(data.session){
+        await enterFieldflowWorkspace(data.user,data.session.access_token);
+        showSetupMessage("Administrator created and signed in successfully.","success");
+      }else{
+        showSetupMessage("Supabase accepted the signup request but requires email confirmation before login. Open the confirmation email sent to "+email+", confirm it, then sign in. If no email arrives, check spam or ask the workspace owner to verify Auth email settings.","warning");
+      }
+    }catch(error){
+      console.error("Fieldflow administrator setup failed:",error);
+      const details=[error.message,error.code?("Code: "+error.code):"",error.status?("HTTP "+error.status):""].filter(Boolean).join(" · ");
+      showSetupMessage(details||"Administrator setup failed. Please retry and share this message with support.","error");
+    }finally{button.disabled=false;button.textContent="Create Aquanic administrator →";}
   });
   if(supabaseClient){
     supabaseClient.auth.getSession().then(async({data,error})=>{
