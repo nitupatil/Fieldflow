@@ -193,7 +193,7 @@
     sessionStorage.setItem("fieldflow_token",accessToken||"supabase-session");
     sessionStorage.setItem("fieldflow_user",JSON.stringify({id:user.id,name:profile?.full_name||user.email, email:user.email,role:member.role}));
     sessionStorage.setItem("fieldflow_permissions",JSON.stringify(permissions));
-    applyPermissions(permissions,{name:profile?.full_name||user.email});
+    applyPermissions(permissions,{name:profile?.full_name||user.email});\n    const roleText=member.role==="admin"?"Administrator · full access":titleCase(member.role.replace(/_/g," "));\n    const roleNode=$(".profile-meta small");if(roleNode)roleNode.textContent=roleText;\n    const initials=(profile?.full_name||user.email||"FF").split(/[\\s@._-]+/).filter(Boolean).slice(0,2).map(part=>part[0].toUpperCase()).join("");\n    const avatar=$(".profile-avatar"),topAvatar=$(".top-avatar");if(avatar)avatar.textContent=initials;if(topAvatar)topAvatar.textContent=initials;
     authScreen.classList.add("auth-hidden");
     notify("Connected securely to Aquanic workspace.");
     setPage("dashboard");
@@ -201,54 +201,34 @@
   }
   $("#loginForm").addEventListener("submit",async e=>{
     e.preventDefault();
-    const message=$("#loginMessage"),button=$(".auth-submit");
+    const message=$("#loginMessage"),button=$("#loginForm .auth-submit");
     if(!supabaseClient){message.textContent="Supabase could not be initialized. Check your connection and refresh.";return;}
-    button.disabled=true;button.textContent="Signing in…";message.textContent="";
+    button.disabled=true;button.querySelector("span").textContent="Signing in…";message.textContent="";message.classList.remove("message-visible");message.removeAttribute("data-state");
     try{
       const {data,error}=await supabaseClient.auth.signInWithPassword({email:$("#loginEmail").value.trim(),password:$("#loginPassword").value});
       if(error)throw error;
       await enterFieldflowWorkspace(data.user,data.session.access_token);
-    }catch(error){await supabaseClient.auth.signOut();message.textContent=error.message||"Unable to sign in.";}finally{button.disabled=false;button.textContent="Sign in securely →";}
+    }catch(error){await supabaseClient.auth.signOut();message.textContent=error.message||"Unable to sign in.";message.dataset.state="error";message.classList.add("message-visible");}finally{button.disabled=false;button.querySelector("span").textContent="Sign in to Fieldflow";}
   });
-  $("#setupAdminToggle").addEventListener("click",()=>{
-    const form=$("#setupAdminForm");form.hidden=!form.hidden;
-    if(!form.hidden)$("#setupName").focus();
+  $("#togglePassword").addEventListener("click",()=>{
+    const field=$("#loginPassword"),show=field.type==="password";
+    field.type=show?"text":"password";
+    $("#togglePassword").textContent=show?"Hide":"Show";
+    $("#togglePassword").setAttribute("aria-label",show?"Hide password":"Show password");
+    $("#togglePassword").setAttribute("aria-pressed",String(show));
   });
-  $("#setupAdminForm").addEventListener("submit",async e=>{
-    e.preventDefault();
-    const message=$("#setupMessage"),button=e.currentTarget.querySelector("button[type=submit]");
-    const showSetupMessage=(text,type="info")=>{
-      message.textContent=text;
-      message.dataset.state=type;
-      message.setAttribute("role",type==="error"?"alert":"status");
-      message.classList.add("message-visible");
-      message.scrollIntoView({behavior:"smooth",block:"nearest"});
-    };
-    if(!supabaseClient){showSetupMessage("Supabase could not be initialized. Check your connection and refresh the page.","error");return;}
-    button.disabled=true;button.textContent="Creating administrator…";
-    showSetupMessage("Connecting to Supabase securely. Please keep this page open.");
+  $("#forgotPassword").addEventListener("click",async()=>{
+    const email=$("#loginEmail").value.trim().toLowerCase(),message=$("#loginMessage"),button=$("#forgotPassword");
+    if(!email){message.textContent="Enter your email address first.";message.dataset.state="error";message.classList.add("message-visible");$("#loginEmail").focus();return;}
+    if(!supabaseClient){message.textContent="Authentication is unavailable. Refresh and try again.";message.dataset.state="error";message.classList.add("message-visible");return;}
+    button.disabled=true;button.textContent="Sending…";
     try{
-      const email=$("#setupEmail").value.trim().toLowerCase();
-      const {data,error}=await supabaseClient.auth.signUp({
-        email,
-        password:$("#setupPassword").value,
-        options:{data:{full_name:$("#setupName").value.trim(),setup_token:$("#setupToken").value.trim()},emailRedirectTo:window.location.origin+window.location.pathname}
-      });
+      const {error}=await supabaseClient.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin+window.location.pathname});
       if(error)throw error;
-      if(data.user && Array.isArray(data.user.identities) && data.user.identities.length===0){
-        throw new Error("This email is already registered. Try signing in, or use the password reset option.");
-      }
-      if(data.session){
-        await enterFieldflowWorkspace(data.user,data.session.access_token);
-        showSetupMessage("Administrator created and signed in successfully.","success");
-      }else{
-        showSetupMessage("Supabase accepted the signup request but requires email confirmation before login. Open the confirmation email sent to "+email+", confirm it, then sign in. If no email arrives, check spam or ask the workspace owner to verify Auth email settings.","warning");
-      }
-    }catch(error){
-      console.error("Fieldflow administrator setup failed:",error);
-      const details=[error.message,error.code?("Code: "+error.code):"",error.status?("HTTP "+error.status):""].filter(Boolean).join(" · ");
-      showSetupMessage(details||"Administrator setup failed. Please retry and share this message with support.","error");
-    }finally{button.disabled=false;button.textContent="Create Aquanic administrator →";}
+      message.textContent="If this email is registered, a password reset link has been sent. Check your inbox and spam folder.";
+      message.dataset.state="success";
+    }catch(error){message.textContent=error.message||"Could not send a reset link.";message.dataset.state="error";}
+    finally{message.classList.add("message-visible");button.disabled=false;button.textContent="Forgot password?";}
   });
   if(supabaseClient){
     supabaseClient.auth.getSession().then(async({data,error})=>{
