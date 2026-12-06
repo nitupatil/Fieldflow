@@ -25,3 +25,10 @@
   .auth-screen{grid-template-rows:minmax(100vh,max-content);grid-template-rows:minmax(100svh,max-content);}
   .auth-card{align-self:start;margin:0 auto;padding:28px 0 38px;}
 }
+
+
+/* Keep authentication feedback visible and readable after setup attempts. */
+.auth-message.message-visible{display:block;min-height:42px;margin:14px 0 0;padding:12px 14px;border-radius:10px;background:#eef2f8;color:#26344d;white-space:normal;overflow-wrap:anywhere;line-height:1.5;font-size:13px}
+.auth-message[data-state="error"]{background:#fff0f0;color:#9b2525;border:1px solid #f2caca}
+.auth-message[data-state="success"]{background:#edf9f0;color:#176b34;border:1px solid #c8e8d1}
+.auth-message[data-state="warning"]{background:#fff8e8;color:#80520a;border:1px solid #f0dfb6}
