@@ -83,7 +83,8 @@
     if(location.hash && location.hash!=="#foundation") location.hash="#foundation";
     $("#dashboardNav").hidden=!hasPermission("dashboard.view");
     $("#customersNav").hidden=!hasPermission("customers.view");
-    setPanel(hasPermission("dashboard.view")?"dashboard":(hasPermission("customers.view")?"customers":"overview"));
+    $("#ordersNav").hidden=!hasPermission("orders.view");
+    setPanel(hasPermission("dashboard.view")?"dashboard":(hasPermission("customers.view")?"customers":(hasPermission("orders.view")?"orders":"overview")));
     setupDashboardRealtime();
   }
   async function handleSession(session){
@@ -96,15 +97,17 @@
     }
   }
   function setPanel(name){
-    const panels={dashboard:"#dashboardPanel",overview:"#overviewPanel",profile:"#profilePanel",team:"#teamPanel",customers:"#customersPanel"};
+    const panels={dashboard:"#dashboardPanel",overview:"#overviewPanel",profile:"#profilePanel",team:"#teamPanel",customers:"#customersPanel",orders:"#ordersPanel"};
     if(!panels[name])name="overview";
     if(name==="dashboard"&&!hasPermission("dashboard.view"))name="overview";
+    if(name==="orders"&&!hasPermission("orders.view"))name="overview";
     Object.entries(panels).forEach(([key,selector])=>$(selector).hidden=key!==name);
     $$(".foundation-nav").forEach(button=>button.classList.toggle("active",button.dataset.panel===name));
-    $("#panelTitle").textContent={dashboard:"Business dashboard",overview:"Foundation overview",profile:"My profile",team:"Team & access",customers:"Customer management"}[name];
+    $("#panelTitle").textContent={dashboard:"Business dashboard",overview:"Foundation overview",profile:"My profile",team:"Team & access",customers:"Customer management",orders:"Orders & sales"}[name];
     if(name==="dashboard")loadDashboard();
     if(name==="team")loadTeam();
     if(name==="customers")loadCustomers();
+    if(name==="orders")loadOrders();
   }
 
   let dashboardPayload=null, dashboardPreset="today", dashboardChannel=null, dashboardRefreshTimer=null, dashboardActive=false;
@@ -705,6 +708,232 @@
     }
   }
 
+
+
+  // Module 04 — Orders & Sales
+  let orderRowsCache=[], activeOrder=null, orderCustomers=[], orderProducts=[], orderCustomerPriceMap={};
+  const orderStatuses={draft:"Draft",confirmed:"Confirmed",partially_dispatched:"Partially dispatched",dispatched:"Dispatched",delivered:"Delivered",cancelled:"Cancelled"};
+  const orderCurrency=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2});
+  function setOrderView(view){
+    $("#ordersListView").hidden=view!=="list";
+    $("#orderEditor").hidden=view!=="editor";
+    $("#orderDetailView").hidden=view!=="detail";
+  }
+  function orderNotice(message,error=false){
+    const node=$("#ordersNotice");node.textContent=message;node.hidden=!message;node.dataset.state=error?"error":"info";
+  }
+  function orderDate(value){return value?new Intl.DateTimeFormat("en-IN",{day:"2-digit",month:"short",year:"numeric"}).format(new Date(value)):"—";}
+  function orderStatusPill(status){return '<span class="foundation-pill '+(status==="confirmed"||status==="delivered"?"active":status==="cancelled"?"inactive":"pending")+'">'+escapeHtml(orderStatuses[status]||status||"—")+'</span>';}
+  async function loadOrders(){
+    if(!client||!hasPermission("orders.view"))return;
+    const body=$("#orderRows");body.innerHTML='<tr><td colspan="8">Loading orders…</td></tr>';
+    try{
+      const {data,error}=await client.from("orders").select("id,order_number,customer_id,status,payment_status,ordered_at,delivery_date,grand_total,assigned_to,customers(name,phone)").eq("organization_id",ORG_ID).order("ordered_at",{ascending:false}).limit(500);
+      if(error)throw error;
+      orderRowsCache=data||[];
+      $("#ordersTotal").textContent=orderRowsCache.length.toLocaleString("en-IN");
+      $("#ordersDraft").textContent=orderRowsCache.filter(o=>o.status==="draft").length.toLocaleString("en-IN");
+      $("#ordersConfirmedValue").textContent=orderCurrency.format(orderRowsCache.filter(o=>["confirmed","partially_dispatched","dispatched","delivered"].includes(o.status)).reduce((n,o)=>n+Number(o.grand_total||0),0));
+      renderOrderRows();orderNotice("");
+    }catch(error){
+      body.innerHTML='<tr><td colspan="8" class="crm-empty">Could not load orders: '+escapeHtml(error.message)+'</td></tr>';
+      orderNotice(error.message,true);
+    }
+  }
+  function renderOrderRows(){
+    const q=$("#orderSearch").value.trim().toLowerCase(),status=$("#orderStatusFilter").value,from=$("#orderFromDate").value,to=$("#orderToDate").value;
+    const rows=orderRowsCache.filter(o=>{
+      const customer=o.customers||{},hay=[o.order_number,customer.name,customer.phone].join(" ").toLowerCase();
+      const day=String(o.ordered_at||"").slice(0,10);
+      return (!q||hay.includes(q))&&(!status||o.status===status)&&(!from||day>=from)&&(!to||day<=to);
+    });
+    $("#orderRows").innerHTML=rows.map(o=>{
+      const c=o.customers||{};
+      return '<tr><td><button class="crm-customer-link" type="button" data-order-open="'+o.id+'"><strong>'+escapeHtml(o.order_number)+'</strong><small>'+escapeHtml(o.payment_status.replace(/_/g," "))+'</small></button></td><td><strong>'+escapeHtml(c.name||"Customer")+'</strong><small class="crm-muted">'+escapeHtml(c.phone||"")+'</small></td><td>'+orderDate(o.ordered_at)+'</td><td>'+orderDate(o.delivery_date)+'</td><td>'+orderStatusPill(o.status)+'</td><td>'+escapeHtml((o.payment_status||"unpaid").replace(/_/g," "))+'</td><td><strong>'+orderCurrency.format(Number(o.grand_total||0))+'</strong></td><td><button class="button button-light crm-view-button" type="button" data-order-open="'+o.id+'">View ↗</button></td></tr>';
+    }).join("")||'<tr><td colspan="8" class="crm-empty">No orders match these filters.</td></tr>';
+    $("[data-order-open]").forEach(b=>b.addEventListener("click",()=>openOrderDetail(b.dataset.orderOpen)));
+  }
+  async function loadOrderOptions(selectedCustomerId=""){
+    const [customersResult,productsResult]=await Promise.all([
+      client.from("customers").select("id,code,name,phone,status,customer_addresses(id,label,address_line1,address_line2,area,landmark,city,postal_code,is_default)").eq("organization_id",ORG_ID).eq("status","active").order("name"),
+      client.from("products").select("id,sku,name,track_inventory,units(name,symbol),product_prices(price,valid_from,valid_until)").eq("organization_id",ORG_ID).eq("status","active").order("name")
+    ]);
+    if(customersResult.error)throw customersResult.error;
+    if(productsResult.error)throw productsResult.error;
+    orderCustomers=customersResult.data||[];orderProducts=productsResult.data||[];
+    $("#orderCustomer").innerHTML='<option value="">Select customer</option>'+orderCustomers.map(c=>'<option value="'+c.id+'">'+escapeHtml(c.name)+' · '+escapeHtml(c.code)+'</option>').join("");
+    $("#orderCustomer").value=selectedCustomerId||"";
+    await loadOrderAddresses(selectedCustomerId);
+    await loadOrderCustomerPrices(selectedCustomerId);
+  }
+  async function loadOrderAddresses(customerId){
+    const customer=orderCustomers.find(c=>c.id===customerId),addresses=customer?.customer_addresses||[];
+    $("#orderAddress").innerHTML='<option value="">Select delivery address</option>'+addresses.map(a=>'<option value="'+a.id+'">'+escapeHtml((a.label||"Address")+" — "+[a.address_line1,a.area].filter(Boolean).join(", ")+(a.is_default?" (Default)":""))+'</option>').join("");
+    const preferred=addresses.find(a=>a.is_default)||addresses[0];
+    if(preferred)$("#orderAddress").value=preferred.id;
+  }
+  async function loadOrderCustomerPrices(customerId){
+    orderCustomerPriceMap={};
+    if(customerId){
+      const {data,error}=await client.from("customer_product_prices").select("product_id,unit_price,valid_from,valid_until").eq("customer_id",customerId);
+      if(error)throw error;
+      const today=localISODate(new Date());
+      (data||[]).filter(p=>p.valid_from<=today&&(!p.valid_until||p.valid_until>=today)).forEach(p=>{
+        if(!orderCustomerPriceMap[p.product_id]||p.valid_from>orderCustomerPriceMap[p.product_id].valid_from)orderCustomerPriceMap[p.product_id]=p;
+      });
+    }
+    refreshOrderLineProducts();calculateOrderTotals();
+  }
+  function getOrderProductPrice(product){
+    if(!product)return null;
+    const custom=orderCustomerPriceMap[product.id];
+    if(custom)return Number(custom.unit_price);
+    const today=localISODate(new Date()),prices=(product.product_prices||[]).filter(p=>p.valid_from<=today&&(!p.valid_until||p.valid_until>=today)).sort((a,b)=>String(b.valid_from).localeCompare(String(a.valid_from)));
+    return prices.length?Number(prices[0].price):null;
+  }
+  function orderProductOptions(selected=""){
+    return '<option value="">Select product</option>'+orderProducts.map(p=>{
+      const price=getOrderProductPrice(p),unit=p.units?.symbol||p.units?.name||"unit";
+      return '<option value="'+p.id+'" '+(p.id===selected?"selected":"")+'>'+escapeHtml(p.name)+' · '+escapeHtml(p.sku)+' · '+(price===null?"Price not set":orderCurrency.format(price)+"/"+escapeHtml(unit))+'</option>';
+    }).join("");
+  }
+  function refreshOrderLineProducts(){
+    $(".orders-line-product").forEach(select=>{
+      const selected=select.value;select.innerHTML=orderProductOptions(selected);
+    });
+  }
+  function addOrderLine(item=null){
+    const row=document.createElement("div");row.className="orders-line";
+    row.innerHTML='<select class="foundation-select orders-line-product" required>'+orderProductOptions(item?.product_id||"")+'</select><input class="foundation-input orders-line-qty" type="number" min="0.01" step="0.01" value="'+(item?.quantity??1)+'" aria-label="Quantity"><span class="orders-line-price">—</span><input class="foundation-input orders-line-discount" type="number" min="0" step="0.01" value="'+(item?.discount_amount??0)+'" aria-label="Discount amount"><strong class="orders-line-total">₹0.00</strong><button class="orders-line-remove" type="button" aria-label="Remove product">×</button>';
+    $("#orderLines").appendChild(row);
+    row.querySelectorAll("select,input").forEach(input=>input.addEventListener("change",calculateOrderTotals));
+    row.querySelector(".orders-line-remove").addEventListener("click",()=>{row.remove();calculateOrderTotals();});
+    calculateOrderTotals();
+  }
+  function calculateOrderTotals(){
+    let subtotal=0,discount=0,valid=true;
+    $(".orders-line").forEach(row=>{
+      const product=orderProducts.find(p=>p.id===row.querySelector(".orders-line-product").value),qty=Number(row.querySelector(".orders-line-qty").value)||0,disc=Number(row.querySelector(".orders-line-discount").value)||0,price=getOrderProductPrice(product);
+      if(!product||price===null||qty<=0){valid=false;row.querySelector(".orders-line-price").textContent=price===null?"No price":"—";row.querySelector(".orders-line-total").textContent="—";return;}
+      const gross=qty*price,lineDiscount=Math.min(disc,gross),lineTotal=gross-lineDiscount;
+      subtotal+=gross;discount+=lineDiscount;
+      row.querySelector(".orders-line-price").textContent=orderCurrency.format(price);
+      row.querySelector(".orders-line-total").textContent=orderCurrency.format(lineTotal);
+    });
+    $("#orderSubtotal").textContent=orderCurrency.format(subtotal);
+    $("#orderDiscount").textContent=orderCurrency.format(discount);
+    $("#orderGrandTotal").textContent=orderCurrency.format(subtotal-discount);
+    $("#orderPriceHint").textContent=valid?"Prices are based on the active customer-specific rate where available, otherwise the active product price.":"Choose products with an active price and enter a positive quantity.";
+    return {subtotal,discount,total:subtotal-discount,valid};
+  }
+  function setOrderFormMessage(message,state="info"){showMessage($("#orderFormMessage"),message,state);}
+  async function openOrderEditor(order=null){
+    if(!hasPermission("orders.create")){toast("You do not have permission to create orders.");return;}
+    if(order&&order.status!=="draft"){toast("Only draft orders can be edited.");return;}
+    activeOrder=order;
+    $("#orderForm").reset();$("#orderLines").innerHTML="";$("#orderFormMessage").textContent="";
+    $("#orderEditorTitle").textContent=order?"Edit "+order.order_number:"Create order";
+    await loadOrderOptions(order?.customer_id||"");
+    $("#orderDeliveryDate").value=order?.delivery_date||"";
+    $("#orderSource").value=order?.source||"admin";
+    $("#orderCustomerNote").value=order?.customer_note||"";
+    $("#orderInternalNote").value=order?.internal_note||"";
+    if(order?.customer_address_id)$("#orderAddress").value=order.customer_address_id;
+    if(order?.items?.length)order.items.forEach(i=>addOrderLine({product_id:i.product_id,quantity:i.quantity,discount_amount:i.discount_amount}));
+    else addOrderLine();
+    setOrderView("editor");
+  }
+  async function saveOrderForm(event){
+    event.preventDefault();
+    if(!requireClient($("#orderFormMessage")))return;
+    const customerId=$("#orderCustomer").value,lines=$(".orders-line").map(row=>({product_id:row.querySelector(".orders-line-product").value,quantity:Number(row.querySelector(".orders-line-qty").value),discount_amount:Number(row.querySelector(".orders-line-discount").value)||0}));
+    if(!customerId){setOrderFormMessage("Select a customer before saving.","error");return;}
+    if(!lines.length||lines.some(i=>!i.product_id||!Number.isFinite(i.quantity)||i.quantity<=0||i.discount_amount<0)){setOrderFormMessage("Add valid products, positive quantities and non-negative discounts.","error");return;}
+    const totals=calculateOrderTotals();if(!totals.valid){setOrderFormMessage("One or more products have no active price. Add a price in the product master before creating the order.","error");return;}
+    const button=$("#saveOrder");button.disabled=true;button.textContent="Saving order…";
+    try{
+      const {data,error}=await client.rpc("save_aquanic_order",{
+        p_order_id:activeOrder?.id||null,p_customer_id:customerId,p_customer_address_id:$("#orderAddress").value||null,
+        p_delivery_date:$("#orderDeliveryDate").value||null,p_source:$("#orderSource").value,
+        p_customer_note:$("#orderCustomerNote").value.trim()||null,p_internal_note:$("#orderInternalNote").value.trim()||null,p_items:lines
+      });
+      if(error)throw error;
+      const result=Array.isArray(data)?data[0]:data;
+      toast((activeOrder?"Order updated: ":"Order created: ")+(result.order_number||""));
+      await loadOrders();await openOrderDetail(result.id);
+    }catch(error){setOrderFormMessage("Could not save order: "+error.message,"error");}
+    finally{button.disabled=false;button.textContent="Save draft order";}
+  }
+  async function openOrderDetail(id){
+    if(!hasPermission("orders.view"))return;
+    try{
+      const {data,error}=await client.from("orders").select("*,customers(id,code,name,phone,whatsapp_phone,email),customer_addresses(id,label,address_line1,address_line2,area,landmark,city,postal_code,phone),order_items(id,product_id,quantity,dispatched_quantity,unit_price,tax_rate,discount_amount,line_total,products(name,sku,units(symbol,name)))").eq("id",id).eq("organization_id",ORG_ID).single();
+      if(error)throw error;
+      activeOrder=data;
+      const [historyResult,assignedResult]=await Promise.all([
+        client.from("order_status_history").select("id,from_status,to_status,note,changed_at,changed_by").eq("order_id",id).order("changed_at",{ascending:true}),
+        data.assigned_to?client.from("profiles").select("id,full_name").eq("id",data.assigned_to).maybeSingle():Promise.resolve({data:null,error:null})
+      ]);
+      if(historyResult.error)throw historyResult.error;
+      if(assignedResult.error)throw assignedResult.error;
+      activeOrder.history=historyResult.data||[];activeOrder.assignee=assignedResult.data||null;
+      renderOrderDetail();setOrderView("detail");
+    }catch(error){orderNotice("Could not open order: "+error.message,true);setOrderView("list");}
+  }
+  async function loadOrderStaff(){
+    const {data,error}=await client.from("organization_members").select("user_id,role,profiles(full_name)").eq("organization_id",ORG_ID).eq("active",true).order("role");
+    if(error)throw error;
+    return data||[];
+  }
+  function renderOrderDetail(){
+    const o=activeOrder,c=o.customers||{},a=o.customer_addresses||{};
+    $("#orderDetailHeader").innerHTML='<div><span class="eyebrow">'+escapeHtml(o.order_number)+'</span><h2>'+escapeHtml(c.name||"Customer")+'</h2><p>'+orderStatusPill(o.status)+' <span class="crm-muted">· '+orderDate(o.ordered_at)+'</span></p></div><div class="orders-detail-total"><span>Order total</span><strong>'+orderCurrency.format(Number(o.grand_total||0))+'</strong></div>';
+    $("#orderDetailMetrics").innerHTML='<article><span>Subtotal</span><strong>'+orderCurrency.format(o.subtotal)+'</strong></article><article><span>Discount</span><strong>'+orderCurrency.format(o.discount_total)+'</strong></article><article><span>Payment status</span><strong>'+escapeHtml((o.payment_status||"unpaid").replace(/_/g," "))+'</strong></article><article><span>Delivery date</span><strong>'+orderDate(o.delivery_date)+'</strong></article>';
+    $("#orderDetailCustomer").innerHTML='<p><b>'+escapeHtml(c.name||"")+'</b></p><p>'+escapeHtml(c.phone||"")+'</p><p>'+escapeHtml([a.address_line1,a.address_line2,a.area,a.landmark,a.city,a.postal_code].filter(Boolean).join(", ")||"No delivery address selected")+'</p><p><span class="crm-muted">Source:</span> '+escapeHtml(o.source||"admin")+'</p><p><span class="crm-muted">Customer note:</span> '+escapeHtml(o.customer_note||"—")+'</p>';
+    $("#orderDetailItems").innerHTML=crmTable(["PRODUCT","SKU","QTY","UNIT PRICE","DISCOUNT","LINE TOTAL"],(o.order_items||[]).map(i=>[i.products?.name||"Product",i.products?.sku||"—",i.quantity,orderCurrency.format(i.unit_price),orderCurrency.format(i.discount_amount),orderCurrency.format(i.line_total)]),"No order lines.");
+    $("#orderStatusTimeline").innerHTML=(o.history||[]).map(h=>'<div class="orders-timeline-item"><i></i><div><b>'+escapeHtml(orderStatuses[h.to_status]||h.to_status)+'</b><p>'+escapeHtml(h.note||"Status updated")+'</p><small>'+orderDate(h.changed_at)+'</small></div></div>').join("")||'<p class="crm-muted">No status history.</p>';
+    $("#editOrder").hidden=!(o.status==="draft"&&hasPermission("orders.create"));
+    $("#confirmOrder").hidden=!(o.status==="draft"&&hasPermission("orders.confirm"));
+    $("#cancelOrder").hidden=!(["draft","confirmed"].includes(o.status)&&hasPermission("orders.cancel"));
+    $("#printOrder").hidden=false;
+    renderOrderAssignment();
+  }
+  async function renderOrderAssignment(){
+    const node=$("#orderAssignment"),o=activeOrder;
+    node.innerHTML='<p><b>Assigned to:</b> '+escapeHtml(o.assignee?.full_name||"Not assigned")+'</p>';
+    if(!hasPermission("orders.assign")||["cancelled","delivered"].includes(o.status))return;
+    try{
+      const staff=await loadOrderStaff();
+      node.innerHTML='<p><b>Assigned to:</b> '+escapeHtml(o.assignee?.full_name||"Not assigned")+'</p><div class="orders-assignment-row"><select id="orderAssignStaff" class="foundation-select"><option value="">Unassigned</option>'+staff.map(m=>'<option value="'+m.user_id+'" '+(m.user_id===o.assigned_to?"selected":"")+'>'+escapeHtml(m.profiles?.full_name||m.user_id)+' · '+escapeHtml(m.role)+'</option>').join("")+'</select><button id="saveOrderAssignment" class="button button-light" type="button">Save</button></div>';
+      $("#saveOrderAssignment").addEventListener("click",async()=>{
+        const button=$("#saveOrderAssignment");button.disabled=true;
+        try{const {error}=await client.rpc("assign_aquanic_order",{p_order_id:o.id,p_staff_id:$("#orderAssignStaff").value||null});if(error)throw error;toast("Order assignment updated.");await openOrderDetail(o.id);await loadOrders();}
+        catch(error){toast("Could not assign order: "+error.message);}finally{button.disabled=false;}
+      });
+    }catch(error){node.innerHTML+='<p class="crm-muted">Staff list unavailable: '+escapeHtml(error.message)+'</p>';}
+  }
+  async function confirmCurrentOrder(){
+    if(!activeOrder)return;
+    const button=$("#confirmOrder");button.disabled=true;
+    try{const {error}=await client.rpc("confirm_aquanic_order",{p_order_id:activeOrder.id});if(error)throw error;toast("Order confirmed and warehouse stock reserved.");await loadOrders();await openOrderDetail(activeOrder.id);}
+    catch(error){toast("Could not confirm order: "+error.message);}
+    finally{button.disabled=false;}
+  }
+  async function cancelCurrentOrder(){
+    if(!activeOrder||!window.confirm("Cancel this order? Any active stock reservation will be released."))return;
+    const button=$("#cancelOrder");button.disabled=true;
+    try{const {error}=await client.rpc("cancel_aquanic_order",{p_order_id:activeOrder.id,p_reason:"Cancelled from Fieldflow"});if(error)throw error;toast("Order cancelled and reservations released.");await loadOrders();await openOrderDetail(activeOrder.id);}
+    catch(error){toast("Could not cancel order: "+error.message);}
+    finally{button.disabled=false;}
+  }
+  function printCurrentOrder(){
+    if(!activeOrder)return;
+    const o=activeOrder,c=o.customers||{},a=o.customer_addresses||{},win=window.open("","_blank","width=820,height=900");
+    if(!win){toast("Allow pop-ups to print this order.");return;}
+    const rows=(o.order_items||[]).map(i=>'<tr><td>'+escapeHtml(i.products?.name||"Product")+'</td><td>'+escapeHtml(i.products?.sku||"—")+'</td><td>'+escapeHtml(i.quantity)+'</td><td>'+orderCurrency.format(i.unit_price)+'</td><td>'+orderCurrency.format(i.discount_amount)+'</td><td>'+orderCurrency.format(i.line_total)+'</td></tr>').join("");
+    win.document.write('<!doctype html><html><head><title>'+escapeHtml(o.order_number)+'</title><style>body{font:14px Arial,sans-serif;color:#17233b;padding:32px}header{display:flex;justify-content:space-between;border-bottom:2px solid #7256c8;padding-bottom:16px}h1{font-size:24px;margin:0}small{color:#65718a}table{width:100%;border-collapse:collapse;margin-top:24px}th,td{padding:10px;border-bottom:1px solid #ddd;text-align:left}th{font-size:11px}tfoot td{font-weight:bold}.total{text-align:right;font-size:20px;margin-top:20px}.note{margin-top:28px;color:#65718a;font-size:12px}@media print{button{display:none}}</style></head><body><header><div><h1>AQUANIC</h1><p>Freshness in Every Drop.</p></div><div><h2>Sales Order</h2><b>'+escapeHtml(o.order_number)+'</b><p>'+orderDate(o.ordered_at)+'</p></div></header><h3>Customer</h3><p><b>'+escapeHtml(c.name||"")+'</b><br>'+escapeHtml(c.phone||"")+'<br>'+escapeHtml([a.address_line1,a.address_line2,a.area,a.landmark,a.city,a.postal_code].filter(Boolean).join(", "))+'</p><table><thead><tr><th>Product</th><th>SKU</th><th>Qty</th><th>Rate</th><th>Discount</th><th>Amount</th></tr></thead><tbody>'+rows+'</tbody></table><div class="total">Total: '+orderCurrency.format(o.grand_total)+'</div><p class="note">Order copy only — not a GST tax invoice. Tax calculation is not configured in this module.</p><script>window.onload=()=>window.print();<\/script></body></html>');
+    win.document.close();
+  }
 
   // Customer CRM event handlers
   $("#addCustomer").addEventListener("click",()=>openCustomerEditor());
