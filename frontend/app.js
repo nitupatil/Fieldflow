@@ -101,61 +101,110 @@
   function canManageTeam(){
     return currentMember?.role==="admin"||currentPermissions.includes("staff.permissions");
   }
+  let teamRoles = [], teamRolePermissions = [], permissionCatalog = [];
+  let selectedPermissionCodes = new Set();
+  function hasPermission(code){return currentMember?.role==="admin"||currentPermissions.includes(code);}
+  function canManageTeam(){return hasPermission("staff.view")||hasPermission("staff.create")||hasPermission("staff.update")||hasPermission("staff.permissions");}
+  async function callStaffAdmin(action,payload={}){
+    const {data,error}=await client.functions.invoke("fieldflow-admin",{body:{action,...payload}});
+    if(error){
+      let message=error.message||"Staff administration request failed.";
+      try{const response=error.context;if(response?.json){const detail=await response.json();message=detail.error||message;}}catch(_){}
+      throw new Error(message);
+    }
+    if(data?.error)throw new Error(data.error);
+    return data||{};
+  }
   async function loadTeam(){
-    const body=$("#teamRows"),matrix=$("#roleMatrix"),notice=$("#teamNotice");
-    body.innerHTML='<tr><td colspan="5">Loading authorised team records…</td></tr>';
+    const body=$("#teamRows"),matrix=$("#rolePermissionEditor"),notice=$("#teamNotice");
+    body.innerHTML='<tr><td colspan="5">Loading team members…</td></tr>';
     notice.hidden=true;
+    $("#inviteStaffToggle").hidden=!hasPermission("staff.create");
+    $("#permissionEditorCard").hidden=!hasPermission("staff.permissions");
+    if(!canManageTeam()){
+      body.innerHTML='<tr><td colspan="5">You do not have permission to view or manage team access.</td></tr>';
+      return;
+    }
     try{
-      if(!canManageTeam()){
-        body.innerHTML='<tr><td colspan="5">You do not have permission to manage team access.</td></tr>';
-        matrix.textContent="Role permissions are restricted to authorised workspace administrators.";
-        return;
-      }
-      const [membersResult,profilesResult,rolesResult,permissionCatalogResult]=await Promise.all([
-        client.from("organization_members").select("id,organization_id,user_id,role,active,created_at").eq("organization_id",ORG_ID).order("created_at"),
-        client.from("profiles").select("id,full_name,phone,status"),
+      const [teamData,rolesResult,permissionsResult]=await Promise.all([
+        callStaffAdmin("list-team"),
         client.from("role_permissions").select("role,permission_code").order("role").order("permission_code"),
         client.from("permissions").select("code,module,action,description").order("module").order("action")
       ]);
-      for(const result of [membersResult,profilesResult,rolesResult,permissionCatalogResult])if(result.error)throw result.error;
-      const profiles=new Map((profilesResult.data||[]).map(p=>[p.id,p]));
+      if(rolesResult.error)throw rolesResult.error;
+      if(permissionsResult.error)throw permissionsResult.error;
+      teamRolePermissions=rolesResult.data||[];
+      permissionCatalog=permissionsResult.data||[];
       const roleMap={};
-      (rolesResult.data||[]).forEach(row=>(roleMap[row.role]||(roleMap[row.role]=[])).push(row.permission_code));
-      const roleOrder=["admin","manager","sales","delivery_manager","delivery_staff","inventory_manager","accountant","viewer","accounts","delivery","order_manager"];
-      const availableRoles=roleOrder.filter(role=>Object.prototype.hasOwnProperty.call(roleMap,role));
-      const members=membersResult.data||[];
+      teamRolePermissions.forEach(row=>(roleMap[row.role]||(roleMap[row.role]=[])).push(row.permission_code));
+      teamRoles=Object.keys(roleMap).filter(role=>role!=="admin"&&role!=="super_admin").sort((a,b)=>roleLabel(a).localeCompare(roleLabel(b)));
+      const ownCodes=new Set(currentPermissions);
+      const assignableRoles=teamRoles.filter(role=>{
+        const codes=roleMap[role]||[];
+        return currentMember.role==="admin"||codes.every(code=>ownCodes.has(code));
+      });
+      const members=teamData.members||[];
       body.innerHTML=members.map(member=>{
-        const profile=profiles.get(member.user_id)||{};
-        const name=profile.full_name||"Team member";
-        const active=member.active&&profile.status==="active";
-        const roleOptions=availableRoles.map(role=>'<option value="'+role+'" '+(member.role===role?"selected":"")+'>'+roleLabel(role)+'</option>').join("");
-        const self=member.user_id===currentUser.id;
-        return '<tr><td><strong>'+escapeHtml(name)+'</strong><small>'+escapeHtml(profile.phone||"Phone not added")+'</small></td><td><select class="foundation-select" data-role="'+member.user_id+'" '+(self?"disabled":"")+'>'+roleOptions+'</select></td><td><span class="foundation-pill '+(active?"active":"inactive")+'">'+(active?"Active":"Inactive")+'</span></td><td>'+((roleMap[member.role]||[]).length)+' permissions</td><td>'+(self?'<span class="foundation-self">You</span>':'<button class="button button-light foundation-save" data-save="'+member.user_id+'">Save</button><button class="button button-light foundation-toggle" data-toggle="'+member.user_id+'" data-active="'+String(member.active)+'">'+(member.active?"Deactivate":"Activate")+'</button>')+'</td></tr>';
-      }).join("")||'<tr><td colspan="5">No organization members found.</td></tr>';
-      matrix.innerHTML=availableRoles.map(role=>'<article class="foundation-role"><h4>'+escapeHtml(roleLabel(role))+'</h4><p>'+((roleMap[role]||[]).length)+' permissions</p><div>'+((roleMap[role]||[]).map(code=>'<span>'+escapeHtml(code)+'</span>').join(""))+'</div></article>').join("");
+        const active=member.active&&member.profile_status==="active";
+        const options=assignableRoles.map(role=>'<option value="'+escapeHtml(role)+'" '+(member.role===role?"selected":"")+'>'+escapeHtml(roleLabel(role))+'</option>').join("");
+        const canEdit=hasPermission("staff.update")&&member.user_id!==currentUser.id;
+        const roleCell=canEdit?'<select class="foundation-select" data-role="'+member.user_id+'">'+options+'</select>':escapeHtml(roleLabel(member.role));
+        const actions=member.user_id===currentUser.id?'<span class="foundation-self">You</span>':(canEdit?'<button class="button button-light foundation-save" data-save="'+member.user_id+'">Save</button><button class="button button-light foundation-toggle" data-toggle="'+member.user_id+'" data-active="'+String(member.active)+'">'+(member.active?"Deactivate":"Activate")+'</button>':'—');
+        return '<tr><td><strong>'+escapeHtml(member.full_name)+'</strong><small>'+escapeHtml(member.email||"No email available")+'</small></td><td>'+roleCell+'</td><td><span class="foundation-pill '+(active?"active":"inactive")+'">'+(active?(member.invited?"Invitation pending":"Active"):"Inactive")+'</span></td><td>'+((roleMap[member.role]||[]).length)+' permissions</td><td>'+actions+'</td></tr>';
+      }).join("")||'<tr><td colspan="5">No team members found.</td></tr>';
+      const inviteRoleOptions=assignableRoles.map(role=>'<option value="'+escapeHtml(role)+'">'+escapeHtml(roleLabel(role))+'</option>').join("");
+      $("#inviteRole").innerHTML=inviteRoleOptions;
+      $("#inviteStaffToggle").hidden=!hasPermission("staff.create")||!assignableRoles.length;
+      const permissionRoleSelect=$("#permissionRoleSelect");
+      permissionRoleSelect.innerHTML=teamRoles.map(role=>'<option value="'+escapeHtml(role)+'">'+escapeHtml(roleLabel(role))+'</option>').join("");
+      if(hasPermission("staff.permissions")){
+        renderPermissionEditor(roleMap);
+      }else{
+        matrix.innerHTML="";
+      }
       bindTeamActions();
     }catch(error){
       body.innerHTML='<tr><td colspan="5">Could not load team: '+escapeHtml(error.message)+'</td></tr>';
       notice.textContent=error.message;notice.hidden=false;
     }
   }
+  function renderPermissionEditor(roleMap){
+    const role=$("#permissionRoleSelect").value||teamRoles[0];
+    if(!role){$("#rolePermissionEditor").textContent="No editable roles are configured.";return;}
+    const current=new Set((roleMap[role]||[]));
+    selectedPermissionCodes=current;
+    const grouped={};
+    permissionCatalog.forEach(permission=>(grouped[permission.module]||(grouped[permission.module]=[])).push(permission));
+    $("#rolePermissionEditor").innerHTML=Object.keys(grouped).sort().map(module=>{
+      const items=grouped[module];
+      return '<section class="foundation-permission-group"><h4>'+escapeHtml(moduleLabel(module))+'</h4><div>'+items.map(permission=>{
+        const checked=current.has(permission.code);
+        return '<label class="foundation-permission-item"><input type="checkbox" data-permission="'+escapeHtml(permission.code)+'" '+(checked?"checked":"")+'><span><b>'+escapeHtml(actionLabel(permission.action))+'</b><small>'+escapeHtml(permission.description||permission.code)+'</small></span></label>';
+      }).join("")+'</div></section>';
+    }).join("");
+    updatePermissionCount();
+    $$("[data-permission]").forEach(input=>input.addEventListener("change",()=>{
+      if(input.checked)selectedPermissionCodes.add(input.dataset.permission);
+      else selectedPermissionCodes.delete(input.dataset.permission);
+      updatePermissionCount();
+    }));
+  }
+  function moduleLabel(value){return String(value||"").replace(/_/g," ").replace(/\b\w/g,c=>c.toUpperCase());}
+  function actionLabel(value){return String(value||"").replace(/_/g," ").replace(/\b\w/g,c=>c.toUpperCase());}
+  function updatePermissionCount(){$("#permissionCount").textContent=selectedPermissionCodes.size+" permissions";}
   function bindTeamActions(){
     $$("[data-save]").forEach(button=>button.addEventListener("click",async()=>{
-      const userId=button.dataset.save,select=$('[data-role="'+userId+'"]'),role=select?.value;
+      const userId=button.dataset.save,role=$('[data-role="'+userId+'"]')?.value;
       if(!role)return;
       button.disabled=true;button.textContent="Saving…";
-      const {error}=await client.from("organization_members").update({role}).eq("organization_id",ORG_ID).eq("user_id",userId);
-      if(error){toast("Role update blocked: "+error.message);button.disabled=false;button.textContent="Save";return;}
-      toast("Role updated. The member's permissions will refresh on their next session refresh.");
-      await loadTeam();
+      try{await callStaffAdmin("update-member",{userId,role});toast("Staff role updated.");await loadTeam();}
+      catch(error){toast(error.message);button.disabled=false;button.textContent="Save";}
     }));
     $$("[data-toggle]").forEach(button=>button.addEventListener("click",async()=>{
       const userId=button.dataset.toggle,active=button.dataset.active!=="true";
       button.disabled=true;
-      const {error}=await client.from("organization_members").update({active}).eq("organization_id",ORG_ID).eq("user_id",userId);
-      if(error){toast("Status update blocked: "+error.message);button.disabled=false;return;}
-      toast(active?"Membership activated.":"Membership deactivated.");
-      await loadTeam();
+      try{await callStaffAdmin("update-member",{userId,active});toast(active?"Staff access activated.":"Staff access deactivated.");await loadTeam();}
+      catch(error){toast(error.message);button.disabled=false;}
     }));
   }
   function escapeHtml(value){
@@ -237,6 +286,40 @@
     finally{button.disabled=false;}
   });
   $$(".foundation-nav").forEach(button=>button.addEventListener("click",()=>setPanel(button.dataset.panel)));
+  $("#inviteStaffToggle").addEventListener("click",()=>{$("#inviteStaffForm").hidden=false;$("#inviteName").focus();});
+  $("#cancelInvite").addEventListener("click",()=>{$("#inviteStaffForm").hidden=true;$("#inviteStaffForm").reset();$("#inviteMessage").textContent="";});
+  $("#inviteStaffForm").addEventListener("submit",async event=>{
+    event.preventDefault();
+    const button=$("#inviteStaffForm button[type=submit]");button.disabled=true;button.textContent="Sending invitation…";
+    try{
+      const result=await callStaffAdmin("invite-staff",{
+        name:$("#inviteName").value.trim(),
+        email:$("#inviteEmail").value.trim(),
+        role:$("#inviteRole").value,
+        redirectTo:window.location.origin+window.location.pathname
+      });
+      showMessage($("#inviteMessage"),"Invitation sent to "+result.member.email+". They must accept the email invitation before signing in.","success");
+      $("#inviteStaffForm").reset();await loadTeam();
+    }catch(error){showMessage($("#inviteMessage"),error.message,"error");}
+    finally{button.disabled=false;button.textContent="Send invitation ↗";}
+  });
+  $("#permissionRoleSelect").addEventListener("change",()=>{
+    const role=$("#permissionRoleSelect").value;
+    const roleMap={};teamRolePermissions.forEach(row=>(roleMap[row.role]||(roleMap[row.role]=[])).push(row.permission_code));
+    renderPermissionEditor(roleMap);
+    $("#permissionMessage").textContent="";
+  });
+  $("#saveRolePermissions").addEventListener("click",async()=>{
+    const button=$("#saveRolePermissions");button.disabled=true;button.textContent="Saving…";
+    try{
+      const role=$("#permissionRoleSelect").value;
+      const result=await callStaffAdmin("save-role-permissions",{role,permissions:[...selectedPermissionCodes]});
+      showMessage($("#permissionMessage"),"Saved "+result.permissionCount+" permissions for "+roleLabel(role)+".","success");
+      toast("Role permissions saved.");
+      await loadTeam();
+    }catch(error){showMessage($("#permissionMessage"),error.message,"error");}
+    finally{button.disabled=false;button.textContent="Save role permissions";}
+  });
   $("#refreshTeam").addEventListener("click",loadTeam);
   $("#logoutButton").addEventListener("click",signOut);
   $("#topLogout").addEventListener("click",signOut);
