@@ -35,6 +35,7 @@
     suppliers:[["SUP-00012","ClearDrop Water Supply","98220 11111","Pune","Active"],["SUP-00011","Aqua Packaging Co.","98220 22222","Pimpri","Active"]]
   };
   function notify(message){toast.textContent=message;toast.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove("show"),2800)}
+  function setDatabaseStatus(label,ok){const button=$("#connectInfo");if(button){button.textContent=label;button.dataset.state=ok===true?"connected":ok===false?"error":"checking";}}
   function titleCase(s){return s.replace(/\b\w/g,c=>c.toUpperCase())}
   function setPage(page){
     if(page!=="dashboard"&&!moduleInfo[page])return;
@@ -68,20 +69,22 @@
       leads:{query:()=>supabaseClient.from("leads").select("lead_number,name,phone,area,status").order("created_at",{ascending:false}).limit(50),headers:["LEAD ID","NAME","PHONE","AREA","STAGE"],map:r=>[r.lead_number,r.name,r.phone||"—",r.area||"—",r.status]},
       accounts:{query:()=>supabaseClient.from("expenses").select("expense_number,category,amount,expense_date,notes").order("expense_date",{ascending:false}).limit(50),headers:["EXPENSE ID","CATEGORY","AMOUNT","DATE","NOTES"],map:r=>[r.expense_number,r.category,"₹"+Number(r.amount).toLocaleString("en-IN"),r.expense_date,r.notes||"—"]}
     };
-    const def=definitions[page];if(!def)return;
+    const def=definitions[page];
     const table=$("#moduleTable");if(!table)return;
+    if(!def){const status=$("#moduleConnectionStatus");if(status)status.textContent=supabaseClient?"Database online · module setup pending":"Database unavailable";return;}
     table.innerHTML='<div class="empty-state"><strong>Loading records…</strong><p>Fetching your authorised workspace data.</p></div>';
     try{
       const {data:rows,error}=await def.query();
       if(error)throw error;
+      const status=$("#moduleConnectionStatus");if(status)status.textContent="Database connected · live data";
       if(!rows.length){table.innerHTML='<div class="empty-state"><strong>No records found</strong><p>Your live workspace has no records in this module yet.</p></div>';return;}
       table.innerHTML='<table><thead><tr>'+def.headers.map(h=>'<th>'+h+'</th>').join("")+'</tr></thead><tbody>'+rows.map(record=>'<tr>'+def.map(record).map((value,index)=>'<td>'+(index===0?'<b class="order-id">'+escapeHtml(value)+'</b>':index===def.headers.length-1&&["STATUS","STAGE"].includes(def.headers[index])?'<span class="pill '+(String(value).toLowerCase()==="active"||String(value).toLowerCase()==="confirmed"||String(value).toLowerCase()==="delivered"?"delivered":"pending")+'">'+escapeHtml(value)+'</span>':escapeHtml(value))+'</td>').join("")+'</tr>').join("")+'</tbody></table>';
-    }catch(error){table.innerHTML='<div class="empty-state"><strong>Could not load records</strong><p>'+escapeHtml(error.message)+'</p></div>';}
+    }catch(error){const status=$("#moduleConnectionStatus");if(status)status.textContent="Database query failed";table.innerHTML='<div class="empty-state"><strong>Could not load records</strong><p>'+escapeHtml(error.message)+'</p></div>';}
   }
   function renderModule(page){
     const [title,description]=moduleInfo[page];
     const addLabel={orders:"New order",pos:"New sale",customers:"Add customer",leads:"Add lead",delivery:"Create delivery run",inventory:"Record movement",products:"Add product",suppliers:"Add supplier",accounts:"Record transaction",reports:"Export report",staff:"Invite staff",settings:"Save settings"}[page];
-    content.innerHTML='<div class="page-heading"><div><div class="eyebrow">AQUANIC WORKSPACE / '+title.toUpperCase()+'</div><h1>'+title+'</h1><p>'+description+'</p></div><div class="heading-actions"><button class="button button-light" id="moduleRefresh">↻ &nbsp; Refresh</button><button class="button button-primary" id="moduleCreate">＋ &nbsp; '+addLabel+'</button></div></div><div class="panel" style="margin-bottom:15px"><div class="panel-heading"><div><h2>'+title+' overview</h2><p>Preview records · connect the API for live data and transactions</p></div><span class="pill delivered">SUPABASE CONNECTED</span></div></div><div class="module-toolbar"><input class="module-search" id="moduleSearch" placeholder="Search '+title.toLowerCase()+'..." type="search"><span class="eyebrow">'+(demoRows[page]?.length||0)+' SAMPLE RECORDS</span></div><div class="module-table" id="moduleTable">'+tableMarkup(page)+'</div><footer class="page-footer"><span>© 2026 Fieldflow · Aquanic</span><span>Supabase connected · Asia/Kolkata</span></footer>';
+    content.innerHTML='<div class="page-heading"><div><div class="eyebrow">AQUANIC WORKSPACE / '+title.toUpperCase()+'</div><h1>'+title+'</h1><p>'+description+'</p></div><div class="heading-actions"><button class="button button-light" id="moduleRefresh">↻ &nbsp; Refresh</button><button class="button button-primary" id="moduleCreate">＋ &nbsp; '+addLabel+'</button></div></div><div class="panel" style="margin-bottom:15px"><div class="panel-heading"><div><h2>'+title+' overview</h2><p>Live workspace records · secured by Supabase access policies</p></div><span class="pill pending" id="moduleConnectionStatus">Checking database…</span></div></div><div class="module-toolbar"><input class="module-search" id="moduleSearch" placeholder="Search '+title.toLowerCase()+'..." type="search"><span class="eyebrow">'+(demoRows[page]?.length||0)+' SAMPLE RECORDS</span></div><div class="module-table" id="moduleTable">'+tableMarkup(page)+'</div><footer class="page-footer"><span>© 2026 Fieldflow · Aquanic</span><span>Supabase connected · Asia/Kolkata</span></footer>';
     const createPermission={orders:"orders.create",pos:"orders.create",customers:"customers.create",leads:"leads.create",delivery:"delivery.assign",inventory:"inventory.receive",products:"products.create",suppliers:"purchases.create",accounts:"accounts.create_voucher",reports:"accounts.reports",staff:"staff.create",settings:"settings.update"}[page];
     const canCreate=!sessionStorage.getItem("fieldflow_token")||new Set(JSON.parse(sessionStorage.getItem("fieldflow_permissions")||"[]")).has(createPermission);
     $("#moduleCreate").hidden=!canCreate;
@@ -162,7 +165,8 @@
   async function loadDashboardData(){
     if(!supabaseClient)return;
     const {data,error}=await supabaseClient.rpc("fieldflow_dashboard_summary");
-    if(error){notify("Dashboard data could not be loaded: "+error.message);return;}
+    if(error){setDatabaseStatus("Database connection issue",false);notify("Dashboard data could not be loaded: "+error.message);return;}
+    setDatabaseStatus("Database connected ✓",true);
     const stats=$("#statsGrid .stat-value");
     if(stats[0])stats[0].textContent="₹"+Number(data.total_sales||0).toLocaleString("en-IN",{maximumFractionDigits:2});
     if(stats[1])stats[1].textContent=Number(data.orders_count||0).toLocaleString("en-IN");
@@ -246,7 +250,7 @@
   $$(".nav-item").forEach(b=>b.addEventListener("click",()=>setPage(b.dataset.page)));
   $$("[data-page-link]").forEach(b=>b.addEventListener("click",()=>setPage(b.dataset.pageLink)));
   bindDashboardActions();
-  $("#connectInfo").addEventListener("click",()=>notify("Supabase is connected. Live module workflows are being enabled in stages."));
+  $("#connectInfo").addEventListener("click",async()=>{if(!supabaseClient){setDatabaseStatus("Database unavailable",false);notify("Supabase client is not configured.");return;}setDatabaseStatus("Checking database…",null);try{const {error}=await supabaseClient.rpc("fieldflow_dashboard_summary");if(error)throw error;setDatabaseStatus("Database connected ✓",true);notify("Connected to the Aquanic database successfully.");}catch(error){setDatabaseStatus("Database connection issue",false);notify("Database check failed: "+error.message);}});
   $("#mobileMenu").addEventListener("click",()=>{$("#sidebar").classList.toggle("open");$(".mobile-overlay")?.classList.toggle("show")});
   $("#globalSearch").addEventListener("keydown",e=>{if(e.key==="Enter"){const q=e.target.value.toLowerCase();const match=Object.keys(moduleInfo).find(k=>moduleInfo[k][0].toLowerCase().includes(q)||k.includes(q));if(match)setPage(match);else notify("No matching module. Try customers, orders or delivery.")}});
   document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){e.preventDefault();$("#globalSearch").focus()}if(e.key==="Escape")closeModal()});
