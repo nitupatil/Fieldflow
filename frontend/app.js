@@ -32,6 +32,8 @@
     $("#recoveryView").hidden=view!=="recovery";
   }
   function showLogin(message,state="info"){
+    if(client&&dashboardChannel){client.removeChannel(dashboardChannel);dashboardChannel=null;}
+    if(dashboardRefreshTimer){clearTimeout(dashboardRefreshTimer);dashboardRefreshTimer=null;}
     workspace.hidden=true;denied.hidden=true;authRoot.hidden=false;authRoot.classList.remove("auth-hidden");
     setAuthView("login");
     if(message)showMessage($("#loginMessage"),message,state);
@@ -224,9 +226,12 @@
   function setupDashboardRealtime(){
     if(!client||dashboardChannel)return;
     const tables=["orders","order_items","customers","payments","expenses","delivery_runs","delivery_stops","products","activity_logs"];
+    const orgScoped=new Set(["orders","customers","payments","expenses","delivery_runs","products","activity_logs"]);
     let channel=client.channel("fieldflow-dashboard-live");
     tables.forEach(table=>{
-      channel=channel.on("postgres_changes",{event:"*",schema:"public",table},()=>{
+      const config={event:"*",schema:"public",table};
+      if(orgScoped.has(table))config.filter="organization_id=eq."+ORG_ID;
+      channel=channel.on("postgres_changes",config,()=>{
         if(dashboardRefreshTimer)clearTimeout(dashboardRefreshTimer);
         dashboardRefreshTimer=setTimeout(()=>{if(!$("#dashboardPanel").hidden)loadDashboard();},650);
       });
