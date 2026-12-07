@@ -5,7 +5,7 @@
   const ROLE_LABELS = {
     admin:"Admin", manager:"Manager", sales:"Sales",
     delivery_manager:"Delivery Manager", delivery_staff:"Delivery Staff",
-    inventory_manager:"Inventory Manager", accountant:"Accountant", viewer:"Viewer"
+    inventory_manager:"Inventory Manager", accountant:"Accountant", viewer:"Viewer", accounts:"Accounts", delivery:"Delivery", order_manager:"Order Manager"
   };
   const $ = (selector) => document.querySelector(selector);
   const $$ = (selector) => [...document.querySelectorAll(selector)];
