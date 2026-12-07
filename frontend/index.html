@@ -4,120 +4,108 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#101b33">
-  <meta name="description" content="Fieldflow — Aquanic business operations, orders, delivery and accounts in one workspace.">
-  <title>Fieldflow · Aquanic ERP</title>
+  <meta name="description" content="Fieldflow Foundation — secure Aquanic workspace access and team administration.">
+  <title>Fieldflow · Aquanic</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
   <link rel="stylesheet" href="./styles.css">
 </head>
-<body>
-  <section class="auth-screen" id="authScreen" aria-label="Fieldflow sign in">
-    <div class="auth-card">
-      <div class="auth-brand">
-        <span class="brand-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3C15 11 8 18 8 25a12 12 0 0 0 24 0C32 18 25 11 20 3Z" fill="none" stroke="currentColor" stroke-width="2.7"/><path d="M14 26c1 4 4 6 8 6" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"/></svg></span>
-        <span><strong>fieldflow</strong><small>AQUANIC OPERATIONS</small></span>
+<body class="foundation-app">
+  <main id="authScreen" class="auth-screen">
+    <section class="auth-card">
+      <div class="auth-brand"><span class="brand-mark">◉</span><span><strong>fieldflow</strong><small>AQUANIC WORKSPACE</small></span></div>
+      <span class="eyebrow auth-kicker">SECURE WORKSPACE ACCESS</span>
+      <div id="loginView">
+        <h1>Welcome<br><span>back.</span></h1>
+        <p class="auth-subtitle">Sign in with your Aquanic team account to continue.</p>
+        <form id="loginForm" class="modal-form auth-login-form">
+          <div class="form-field"><label for="loginEmail">EMAIL ADDRESS</label><input class="foundation-input" id="loginEmail" type="email" autocomplete="username" placeholder="you@company.com" required></div>
+          <div class="form-field"><label for="loginPassword">PASSWORD</label><div class="password-row"><input class="foundation-input" id="loginPassword" type="password" autocomplete="current-password" placeholder="Your password" required><button id="togglePassword" class="auth-link" type="button">Show</button></div></div>
+          <div class="auth-form-meta"><span>Administrator and team sign-in</span><button id="showForgot" class="auth-link" type="button">Forgot password?</button></div>
+          <button class="button button-primary auth-submit" type="submit"><span>Sign in to Fieldflow</span><span>↗</span></button>
+          <p id="loginMessage" class="auth-message" role="status" aria-live="polite">Your session is protected by Supabase authentication.</p>
+        </form>
       </div>
-      <span class="eyebrow auth-kicker">YOUR WORKSPACE, IN ONE PLACE</span>
-      <h1>Welcome<br><span>back.</span></h1>
-      <p class="auth-subtitle">Sign in to manage every order, customer, delivery and rupee across Aquanic.</p>
-      <div class="auth-access-pill"><span class="auth-access-dot"></span> SECURE WORKSPACE ACCESS</div>
-      <form id="loginForm" class="modal-form auth-login-form">
-        <div class="form-field"><label for="loginEmail">EMAIL ADDRESS</label><div class="auth-input-wrap"><span class="auth-input-icon">✉</span><input id="loginEmail" type="email" autocomplete="username" value="admin@gmail.com" placeholder="you@company.com" required></div></div>
-        <div class="form-field"><label for="loginPassword">PASSWORD</label><div class="auth-input-wrap"><span class="auth-input-icon">⌑</span><input id="loginPassword" type="password" autocomplete="current-password" placeholder="Enter your password" required><button class="password-toggle" id="togglePassword" type="button" aria-label="Show password" aria-pressed="false">Show</button></div></div>
-        <div class="auth-form-meta"><span>Administrator and team sign-in</span><button type="button" id="forgotPassword" class="auth-link">Forgot password?</button></div>
-        <button class="button button-primary auth-submit" type="submit"><span>Sign in to Fieldflow</span><span aria-hidden="true">↗</span></button>
-        <p id="loginMessage" class="auth-message" role="status" aria-live="polite">Enter your workspace credentials to continue.</p>
-      </form>
-      <div class="auth-foot"><span class="auth-lock">⌑</span> Protected by Supabase authentication <span>·</span> Asia/Kolkata</div>
-    </div>
-    <aside class="auth-side">
-      <div class="auth-side-inner">
-        <div class="auth-side-top"><span class="auth-tag">AQUANIC / FIELD OPERATIONS</span><span class="auth-live"><i></i> WORKSPACE</span></div>
-        <h2>Make every<br><em>drop count.</em></h2>
-        <p>From the first customer enquiry to the final delivery, keep your entire operation flowing.</p>
-        <div class="auth-showcase">
-          <div class="auth-showcase-glow"></div>
-          <div class="auth-orbit auth-orbit-a"></div><div class="auth-orbit auth-orbit-b"></div>
-          <div class="auth-drop"><svg viewBox="0 0 100 120" aria-hidden="true"><path d="M50 5C37 27 14 53 14 77a36 36 0 0 0 72 0C86 53 63 27 50 5Z" fill="url(#dropGradient)"/><path d="M29 80c3 13 12 20 25 21" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="5" stroke-linecap="round"/><defs><linearGradient id="dropGradient" x1="18" y1="10" x2="85" y2="108" gradientUnits="userSpaceOnUse"><stop stop-color="#B9B1FF"/><stop offset="1" stop-color="#6555E9"/></linearGradient></defs></svg></div>
-          <div class="auth-float auth-float-orders"><span class="auth-float-icon violet">↗</span><span><b>Orders & sales</b><small>One clear view</small></span><i>●</i></div>
-          <div class="auth-float auth-float-delivery"><span class="auth-float-icon mint">⌁</span><span><b>Live delivery</b><small>Every route connected</small></span></div>
-          <div class="auth-float auth-float-finance"><span class="auth-float-icon amber">₹</span><span><b>Accounts & insights</b><small>Know your numbers</small></span></div>
-        </div>
-        <div class="auth-side-footer"><span>BUILT FOR AQUANIC</span><span>OPERATE WITH CLARITY&nbsp; ✳</span></div>
+      <div id="forgotView" hidden>
+        <h1>Reset your<br><span>password.</span></h1>
+        <p class="auth-subtitle">Enter your work email. We’ll send a secure password reset link if the account exists.</p>
+        <form id="forgotForm" class="modal-form auth-login-form">
+          <div class="form-field"><label for="forgotEmail">EMAIL ADDRESS</label><input class="foundation-input" id="forgotEmail" type="email" autocomplete="email" placeholder="you@company.com" required></div>
+          <button class="button button-primary auth-submit" type="submit"><span>Send reset link</span><span>↗</span></button>
+          <button id="backToLogin" class="auth-link" type="button">← Back to sign in</button>
+          <p id="forgotMessage" class="auth-message" role="status" aria-live="polite"></p>
+        </form>
       </div>
-    </aside>
-  </section>
-  <div class="app-shell">
-    <aside class="sidebar" id="sidebar">
-      <a class="brand" href="#" aria-label="Fieldflow home">
-        <span class="brand-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3C15 11 8 18 8 25a12 12 0 0 0 24 0C32 18 25 11 20 3Z" fill="none" stroke="currentColor" stroke-width="2.7"/><path d="M14 26c1 4 4 6 8 6" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"/></svg></span>
-        <span><strong>fieldflow</strong><small>AQUANIC WORKSPACE</small></span>
-      </a>
-      <div class="workspace-label">WORKSPACE</div>
-      <div class="workspace-switch"><span class="workspace-avatar">A</span><span><b>Aquanic</b><small>Operations workspace</small></span><span class="chevron">⌄</span></div>
-      <nav class="nav" aria-label="Main navigation">
-        <div class="nav-caption">OVERVIEW</div>
-        <button class="nav-item active" data-page="dashboard" data-permission="dashboard.view"><span class="nav-icon">▦</span>Dashboard</button>
-        <div class="nav-caption">OPERATIONS</div>
-        <button class="nav-item" data-page="orders" data-permission="orders.view"><span class="nav-icon">▤</span>Orders <span class="nav-count">12</span></button>
-        <button class="nav-item" data-page="pos" data-permission="orders.create"><span class="nav-icon">▣</span>Point of sale</button>
-        <button class="nav-item" data-page="customers" data-permission="customers.view"><span class="nav-icon">♙</span>Customers</button>
-        <button class="nav-item" data-page="leads" data-permission="leads.view"><span class="nav-icon">⌕</span>Leads</button>
-        <button class="nav-item" data-page="delivery" data-permission="delivery.view"><span class="nav-icon">⌁</span>Delivery</button>
-        <button class="nav-item" data-page="inventory" data-permission="inventory.view"><span class="nav-icon">▥</span>Inventory & jars</button>
-        <div class="nav-caption">MANAGEMENT</div>
-        <button class="nav-item" data-page="products" data-permission="products.view"><span class="nav-icon">◇</span>Products & pricing</button>
-        <button class="nav-item" data-page="suppliers" data-permission="purchases.view"><span class="nav-icon">⇄</span>Suppliers & purchases</button>
-        <button class="nav-item" data-page="accounts" data-permission="accounts.view"><span class="nav-icon">₹</span>Accounts</button>
-        <button class="nav-item" data-page="reports" data-permission="accounts.reports"><span class="nav-icon">▧</span>Reports</button>
-        <div class="nav-caption">WORKSPACE ADMIN</div>
-        <button class="nav-item" data-page="staff" data-permission="staff.view"><span class="nav-icon">♧</span>Staff & permissions</button>
-        <button class="nav-item" data-page="settings" data-permission="settings.view"><span class="nav-icon">⚙</span>Settings</button>
-      </nav>
-      <div class="sidebar-bottom">
-        <div class="help-card"><span class="help-orb">?</span><div><b>Need a hand?</b><small>Visit the help centre</small></div><span>↗</span></div>
-        <div class="profile-row"><div class="profile-avatar">NB</div><div class="profile-meta"><b>Nitish Badak</b><small>Workspace owner</small></div><button class="more-btn" aria-label="Profile menu">•••</button></div>
+      <div id="recoveryView" hidden>
+        <h1>Create a<br><span>new password.</span></h1>
+        <p class="auth-subtitle">Choose a strong password for your Aquanic account.</p>
+        <form id="recoveryForm" class="modal-form auth-login-form">
+          <div class="form-field"><label for="newPassword">NEW PASSWORD</label><input class="foundation-input" id="newPassword" type="password" autocomplete="new-password" minlength="8" required></div>
+          <div class="form-field"><label for="confirmPassword">CONFIRM PASSWORD</label><input class="foundation-input" id="confirmPassword" type="password" autocomplete="new-password" minlength="8" required></div>
+          <button class="button button-primary auth-submit" type="submit"><span>Update password</span><span>↗</span></button>
+          <p id="recoveryMessage" class="auth-message" role="status" aria-live="polite"></p>
+        </form>
       </div>
-    </aside>
+      <p class="auth-foot">Protected by Supabase authentication · Aquanic</p>
+    </section>
+    <aside class="auth-side"><div class="auth-side-inner">
+      <div class="auth-side-top"><span class="auth-tag">AQUANIC / FIELD OPERATIONS</span><span class="auth-live"><i></i> SECURE ACCESS</span></div>
+      <h2>One secure<br><em>workspace.</em></h2>
+      <p>Every team member gets the right access, with roles and permissions enforced at the database level.</p>
+      <div class="foundation-art"><div class="foundation-orbit"></div><div class="foundation-drop">A</div><div class="foundation-float one">Identity verified</div><div class="foundation-float two">Role-based access</div><div class="foundation-float three">Protected data</div></div>
+      <div class="auth-side-footer"><span>BUILT FOR AQUANIC</span><span>OPERATE WITH CLARITY ✳</span></div>
+    </div></aside>
+  </main>
 
-    <main class="main-area">
-      <header class="topbar">
-        <button class="mobile-menu icon-button" id="mobileMenu" aria-label="Open menu">☰</button>
-        <div class="breadcrumbs"><span>Workspace</span><i>/</i><b id="crumbTitle">Dashboard</b></div>
-        <div class="top-actions">
-          <div class="search-box"><span>⌕</span><input id="globalSearch" type="search" placeholder="Search anything..." aria-label="Search"><kbd>⌘ K</kbd></div>
-          <button class="icon-button notification-btn" aria-label="Notifications">♧<em></em></button>
-          <div class="top-avatar">NB</div>
+  <div id="workspace" class="foundation-workspace" hidden>
+    <aside class="foundation-sidebar">
+      <a class="brand" href="#foundation"><span class="brand-mark">◉</span><span><strong>fieldflow</strong><small>AQUANIC WORKSPACE</small></span></a>
+      <div class="workspace-switch"><span class="workspace-avatar">A</span><span><b id="sideOrgName">Aquanic</b><small>Organization workspace</small></span></div>
+      <div class="nav-caption">FOUNDATION</div>
+      <button class="foundation-nav active" data-panel="overview"><span>▦</span> Workspace overview</button>
+      <button class="foundation-nav" data-panel="profile"><span>♙</span> My profile</button>
+      <button class="foundation-nav" data-panel="team"><span>♧</span> Team & access</button>
+      <div class="foundation-sidebar-bottom"><div class="foundation-user"><div id="sideAvatar" class="profile-avatar">A</div><div class="profile-meta"><b id="sideUserName">Team member</b><small id="sideUserRole">Member</small></div></div><button id="logoutButton" class="button button-light foundation-logout">Sign out ↗</button></div>
+    </aside>
+    <section class="foundation-main">
+      <header class="foundation-topbar"><div><span class="eyebrow">AQUANIC WORKSPACE</span><h1 id="panelTitle">Workspace overview</h1></div><div class="foundation-top-actions"><span id="sessionStatus" class="foundation-status"><i></i> Session active</span><button id="topLogout" class="button button-light">Sign out</button></div></header>
+      <div id="workspaceAlert" class="foundation-alert" hidden></div>
+      <section id="overviewPanel" class="foundation-panel">
+        <div class="foundation-welcome"><div><span class="eyebrow">FOUNDATION / MODULE 01</span><h2>Workspace access is ready.</h2><p>Authentication, organization membership and role-based permissions are active for this account.</p></div><div class="foundation-check">✓</div></div>
+        <div class="foundation-metric-grid">
+          <article class="foundation-metric"><span>ORGANIZATION</span><strong id="overviewOrg">Aquanic</strong><small>Active workspace</small></article>
+          <article class="foundation-metric"><span>YOUR ROLE</span><strong id="overviewRole">—</strong><small>Assigned access level</small></article>
+          <article class="foundation-metric"><span>ACCOUNT STATUS</span><strong id="overviewStatus">—</strong><small>Authentication & membership</small></article>
+          <article class="foundation-metric"><span>PERMISSIONS</span><strong id="overviewPermissionCount">—</strong><small>Database-authorised capabilities</small></article>
         </div>
-      </header>
-      <div class="preview-banner"><span class="status-dot"></span><b>Supabase workspace</b><span>Secure Aquanic workspace · live records only</span><button id="connectInfo">Connection status ↗</button></div>
-      <section class="page-content" id="pageContent">
-        <div class="page-heading">
-          <div><div class="eyebrow" id="todayLabel">MONDAY, 08 DECEMBER 2026</div><h1>Welcome to Aquanic <span class="wave">✳</span></h1><p>Here's what's happening across your Aquanic operations.</p></div>
-          <div class="heading-actions"><button class="button button-light" id="dateRange">◷ &nbsp; This month⌄</button><button class="button button-primary" id="quickCreate">＋ &nbsp; Create new</button></div>
-        </div>
-        <div class="stats-grid" id="statsGrid">
-          <article class="stat-card"><div class="stat-top"><span>Total sales</span><span class="stat-icon purple">₹</span></div><div class="stat-value">—</div><div class="stat-foot"><span class="trend up">Live</span><span>Current workspace</span><svg class="sparkline" viewBox="0 0 90 28"><path d="M1 22 12 18 22 21 32 12 43 16 53 8 64 13 76 4 89 7" /></svg></div></article>
-          <article class="stat-card"><div class="stat-top"><span>Orders received</span><span class="stat-icon blue">▤</span></div><div class="stat-value">—</div><div class="stat-foot"><span class="trend up">Live</span><span>vs last month</span><svg class="sparkline blue-line" viewBox="0 0 90 28"><path d="M1 22 12 16 22 18 32 10 43 15 53 8 64 12 76 5 89 3" /></svg></div></article>
-          <article class="stat-card"><div class="stat-top"><span>Active customers</span><span class="stat-icon green">♙</span></div><div class="stat-value">—</div><div class="stat-foot"><span class="trend up">Live</span><span>vs last month</span><svg class="sparkline green-line" viewBox="0 0 90 28"><path d="M1 22 12 20 22 14 32 17 43 10 53 14 64 8 76 6 89 2" /></svg></div></article>
-          <article class="stat-card"><div class="stat-top"><span>Pending deliveries</span><span class="stat-icon orange">⌁</span></div><div class="stat-value">—</div><div class="stat-foot"><span class="trend neutral">Today</span><span>Assigned to drivers</span><svg class="sparkline orange-line" viewBox="0 0 90 28"><path d="M1 5 12 9 22 7 32 16 43 12 53 18 64 13 76 22 89 18" /></svg></div></article>
-        </div>
-        <div class="dashboard-grid">
-          <article class="panel sales-panel"><div class="panel-heading"><div><h2>Sales overview</h2><p>Track your revenue performance</p></div><button class="select-button">Revenue⌄</button></div><div class="chart-summary"><strong>—</strong><span class="trend up">↗ 12.8%</span><small>vs previous month</small></div><div class="chart-wrap"><div class="empty-state"><strong>No sales data yet</strong><p>Sales performance will appear after the first order is recorded.</p></div><div class="chart-x"><span>01 Dec</span><span>05 Dec</span><span>10 Dec</span><span>15 Dec</span><span>20 Dec</span><span>25 Dec</span><span>31 Dec</span></div></article>
-          <article class="panel channel-panel"><div class="panel-heading"><div><h2>Order channels</h2><p>Where your orders come from</p></div><button class="more-btn">•••</button></div><div class="donut-wrap"><div class="donut"><div><strong>—</strong><small>Total orders</small></div></div></div><div class="legend"><p class="empty-state">Channel breakdown will appear as orders are recorded with their source</p></div></article>
-        </div>
-        <div class="lower-grid">
-          <article class="panel table-panel"><div class="panel-heading"><div><h2>Recent orders</h2><p>Your latest customer orders</p></div><button class="text-link" data-page-link="orders">View all orders →</button></div><div class="table-scroll"><table><thead><tr><th>ORDER ID</th><th>CUSTOMER</th><th>DATE</th><th>AMOUNT</th><th>STATUS</th></tr></thead><tbody id="recentOrders"><tr><td colspan="5">No live orders yet</td></tr></tbody></table></div></article>
-          <article class="panel activity-panel"><div class="panel-heading"><div><h2>Activity feed</h2><p>Latest workspace updates</p></div><button class="more-btn">•••</button></div><div class="activity-list"><div class="empty-state"><strong>No activity yet</strong><p>Workspace activity will appear here.</p></div></div></article>
-        </div>
-        <footer class="page-footer"><span>© 2026 Fieldflow · Aquanic</span><span>Built for smoother operations <i>✳</i></span></footer>
+        <article class="foundation-card"><div class="foundation-card-head"><div><h3>Module 01 checklist</h3><p>The core access layer for future Fieldflow modules</p></div><span class="foundation-tag">FOUNDATION</span></div><div class="foundation-checklist"><div><b>✓</b><span>Secure sign-in and persistent sessions</span></div><div><b>✓</b><span>Active organization membership validation</span></div><div><b>✓</b><span>Role and permission retrieval from Supabase</span></div><div><b>✓</b><span>Database-enforced access policies</span></div><div><b>✓</b><span>Profile management and password recovery</span></div></div></article>
       </section>
-    </main>
+      <section id="profilePanel" class="foundation-panel" hidden>
+        <article class="foundation-card foundation-profile-card"><div class="foundation-card-head"><div><h3>My profile</h3><p>Update your personal details. Your role and account status are controlled by workspace administrators.</p></div></div>
+          <form id="profileForm" class="foundation-form">
+            <div class="form-field"><label for="profileName">FULL NAME</label><input class="foundation-input" id="profileName" maxlength="100" required></div>
+            <div class="form-field"><label for="profilePhone">PHONE NUMBER</label><input class="foundation-input" id="profilePhone" type="tel" maxlength="20" placeholder="+91"></div>
+            <div class="form-field"><label>EMAIL ADDRESS</label><input class="foundation-input" id="profileEmail" type="email" disabled></div>
+            <div class="form-field"><label>ROLE</label><input class="foundation-input" id="profileRole" disabled></div>
+            <div class="form-field"><label>ACCOUNT STATUS</label><input class="foundation-input" id="profileStatus" disabled></div>
+            <button class="button button-primary" type="submit">Save profile</button><p id="profileMessage" class="auth-message" role="status"></p>
+          </form>
+        </article>
+      </section>
+      <section id="teamPanel" class="foundation-panel" hidden>
+        <article class="foundation-card"><div class="foundation-card-head"><div><h3>Team & access</h3><p>Review existing Aquanic members, activate or deactivate access, and assign approved roles.</p></div><button id="refreshTeam" class="button button-light">↻ Refresh</button></div>
+          <div id="teamNotice" class="foundation-notice" hidden></div>
+          <div class="foundation-table-wrap"><table class="foundation-table"><thead><tr><th>TEAM MEMBER</th><th>ROLE</th><th>STATUS</th><th>PERMISSIONS</th><th>ACTION</th></tr></thead><tbody id="teamRows"><tr><td colspan="5">Loading team members…</td></tr></tbody></table></div>
+        </article>
+        <article class="foundation-card"><div class="foundation-card-head"><div><h3>Role permission matrix</h3><p>Read-only permissions configured in the database.</p></div></div><div id="roleMatrix" class="foundation-role-grid">Loading roles…</div></article>
+      </section>
+      <footer class="foundation-footer"><span>Fieldflow · Aquanic</span><span>Module 01 — Foundation</span></footer>
+    </section>
   </div>
-  <div class="modal-backdrop" id="modalBackdrop" hidden><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><div class="modal-head"><div><span class="eyebrow">FIELDflow WORKSPACE</span><h2 id="modalTitle">Create new</h2></div><button class="icon-button" id="closeModal" aria-label="Close">✕</button></div><div id="modalBody"></div></section></div>
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <section id="accessDenied" class="foundation-denied" hidden><div class="foundation-denied-card"><div class="foundation-denied-icon">!</div><span class="eyebrow">ACCESS RESTRICTED</span><h1>Workspace access denied.</h1><p id="deniedMessage">This account does not have an active Aquanic membership.</p><button id="deniedSignOut" class="button button-primary">Sign out</button></div></section>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="./config.js"></script>
   <script src="./app.js"></script>
