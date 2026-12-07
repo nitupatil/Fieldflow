@@ -95,11 +95,27 @@
         </article>
       </section>
       <section id="teamPanel" class="foundation-panel" hidden>
-        <article class="foundation-card"><div class="foundation-card-head"><div><h3>Team & access</h3><p>Review existing Aquanic members, activate or deactivate access, and assign approved roles.</p></div><button id="refreshTeam" class="button button-light">↻ Refresh</button></div>
+        <article class="foundation-card">
+          <div class="foundation-card-head"><div><h3>Team & access</h3><p>Invite employees, manage roles and control workspace permissions.</p></div><div class="foundation-team-actions"><button id="inviteStaffToggle" class="button button-primary" hidden>+ Add staff</button><button id="refreshTeam" class="button button-light">↻ Refresh</button></div></div>
+          <form id="inviteStaffForm" class="foundation-invite-form" hidden>
+            <div class="foundation-invite-heading"><div><h4>Invite a team member</h4><p>They will receive an email invitation to set up their Fieldflow account.</p></div><button id="cancelInvite" type="button" class="auth-link">Cancel</button></div>
+            <div class="foundation-invite-grid">
+              <div class="form-field"><label for="inviteName">FULL NAME</label><input id="inviteName" class="foundation-input" maxlength="100" placeholder="Employee name" required></div>
+              <div class="form-field"><label for="inviteEmail">WORK EMAIL</label><input id="inviteEmail" class="foundation-input" type="email" placeholder="employee@example.com" required></div>
+              <div class="form-field"><label for="inviteRole">ASSIGN ROLE</label><select id="inviteRole" class="foundation-select foundation-role-select" required></select></div>
+              <button class="button button-primary" type="submit">Send invitation ↗</button>
+            </div>
+            <p id="inviteMessage" class="auth-message" role="status"></p>
+          </form>
           <div id="teamNotice" class="foundation-notice" hidden></div>
-          <div class="foundation-table-wrap"><table class="foundation-table"><thead><tr><th>TEAM MEMBER</th><th>ROLE</th><th>STATUS</th><th>PERMISSIONS</th><th>ACTION</th></tr></thead><tbody id="teamRows"><tr><td colspan="5">Loading team members…</td></tr></tbody></table></div>
+          <div class="foundation-table-wrap"><table class="foundation-table"><thead><tr><th>TEAM MEMBER</th><th>ROLE</th><th>STATUS</th><th>ACCESS</th><th>ACTION</th></tr></thead><tbody id="teamRows"><tr><td colspan="5">Loading team members…</td></tr></tbody></table></div>
         </article>
-        <article class="foundation-card"><div class="foundation-card-head"><div><h3>Role permission matrix</h3><p>Read-only permissions configured in the database.</p></div></div><div id="roleMatrix" class="foundation-role-grid">Loading roles…</div></article>
+        <article id="permissionEditorCard" class="foundation-card" hidden>
+          <div class="foundation-card-head"><div><h3>Role permission editor</h3><p>Choose exactly which actions each role can perform. Changes apply to every member assigned to that role.</p></div><span class="foundation-tag">ADMIN CONTROL</span></div>
+          <div class="foundation-permission-toolbar"><div class="form-field"><label for="permissionRoleSelect">SELECT ROLE TO EDIT</label><select id="permissionRoleSelect" class="foundation-select foundation-role-select"></select></div><span id="permissionCount" class="foundation-tag">0 permissions</span></div>
+          <div id="rolePermissionEditor" class="foundation-permission-grid">Loading permission catalogue…</div>
+          <div class="foundation-permission-footer"><p id="permissionMessage" class="auth-message" role="status"></p><button id="saveRolePermissions" class="button button-primary" type="button">Save role permissions</button></div>
+        </article>
       </section>
       <footer class="foundation-footer"><span>Fieldflow · Aquanic</span><span>Module 01 — Foundation</span></footer>
     </section>
