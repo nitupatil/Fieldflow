@@ -382,28 +382,49 @@
     else toast(message);
     return false;
   }
-  async function init(){
-    if(!cfg.supabaseUrl||!cfg.supabaseAnonKey){
-      showLogin("Supabase configuration is missing. Check frontend/config.js and refresh.","error");return;
+  function setAuthControlsReady(ready){
+    ["#loginForm","#forgotForm","#recoveryForm"].forEach(selector=>{
+      const button=$(selector+" button[type=submit]");
+      if(button)button.disabled=!ready;
+    });
+    if(ready){
+      const message=$("#loginMessage");
+      message.textContent="";
+      message.classList.remove("message-visible");
+      delete message.dataset.state;
     }
-    try{await loadSupabaseLibrary();}
-    catch(error){showLogin(error.message,"error");return;}
-    client=window.supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey,{
-      auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:"pkce"}
-    });
-    window.FieldflowSupabase=client;
-    const {data}=client.auth.onAuthStateChange((event,session)=>{
-      if(event==="PASSWORD_RECOVERY"){recoveryMode=true;authRoot.hidden=false;workspace.hidden=true;denied.hidden=true;setAuthView("recovery");return;}
-      if(event==="SIGNED_OUT"){if(!recoveryMode)showLogin("Your session has ended. Sign in again.");return;}
-      if(event==="TOKEN_REFRESHED"||event==="SIGNED_IN"||event==="INITIAL_SESSION"){
-        if(session)setTimeout(()=>handleSession(session),0);
-      }
-    });
-    authSubscription=data.subscription;
-    const {data:sessionData,error}=await client.auth.getSession();
-    if(error){showLogin("Could not restore your session: "+error.message,"error");return;}
-    if(sessionData.session)await handleSession(sessionData.session);
-    else showLogin();
+  }
+  async function init(){
+    setAuthControlsReady(false);
+    showMessage($("#loginMessage"),"Connecting securely to Aquanic…","info");
+    try{
+      if(!cfg.supabaseUrl||!cfg.supabaseAnonKey)throw new Error("Supabase configuration is missing. Check frontend/config.js.");
+      const library=await loadSupabaseLibrary();
+      if(!library?.createClient)throw new Error("The Supabase library loaded but its createClient function is unavailable.");
+      client=library.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey,{
+        auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:"pkce"}
+      });
+      if(!client?.auth)throw new Error("Supabase client creation did not return an authentication client.");
+      window.FieldflowSupabase=client;
+      const {data}=client.auth.onAuthStateChange((event,session)=>{
+        if(event==="PASSWORD_RECOVERY"){recoveryMode=true;authRoot.hidden=false;workspace.hidden=true;denied.hidden=true;setAuthView("recovery");return;}
+        if(event==="SIGNED_OUT"){if(!recoveryMode)showLogin("Your session has ended. Sign in again.");return;}
+        if(event==="TOKEN_REFRESHED"||event==="SIGNED_IN"||event==="INITIAL_SESSION"){
+          if(session)setTimeout(()=>handleSession(session),0);
+        }
+      });
+      authSubscription=data.subscription;
+      setAuthControlsReady(true);
+      const {data:sessionData,error}=await client.auth.getSession();
+      if(error){showLogin("Could not restore your session: "+error.message,"error");return;}
+      if(sessionData.session)await handleSession(sessionData.session);
+      else showLogin();
+    }catch(error){
+      console.error("Fieldflow authentication initialization failed:",error);
+      client=null;
+      setAuthControlsReady(false);
+      showLogin("Authentication could not be initialized: "+(error?.message||"Unknown initialization error"),"error");
+    }
   }
 
   $("#loginForm").addEventListener("submit",async event=>{
