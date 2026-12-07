@@ -33,6 +33,9 @@ jobs:
           test -f frontend/styles.css
           test -f frontend/app.js
 
+      - name: Validate JavaScript syntax
+        run: node --check frontend/app.js
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
