@@ -839,7 +839,7 @@
     $("#orderCustomerNote").value=order?.customer_note||"";
     $("#orderInternalNote").value=order?.internal_note||"";
     if(order?.customer_address_id)$("#orderAddress").value=order.customer_address_id;
-    if(order?.items?.length)order.items.forEach(i=>addOrderLine({product_id:i.product_id,quantity:i.quantity,discount_amount:i.discount_amount}));
+    if(order?.order_items?.length)order.order_items.forEach(i=>addOrderLine({product_id:i.product_id,quantity:i.quantity,discount_amount:i.discount_amount}));
     else addOrderLine();
     setOrderView("editor");
   }
@@ -934,6 +934,26 @@
     win.document.write('<!doctype html><html><head><title>'+escapeHtml(o.order_number)+'</title><style>body{font:14px Arial,sans-serif;color:#17233b;padding:32px}header{display:flex;justify-content:space-between;border-bottom:2px solid #7256c8;padding-bottom:16px}h1{font-size:24px;margin:0}small{color:#65718a}table{width:100%;border-collapse:collapse;margin-top:24px}th,td{padding:10px;border-bottom:1px solid #ddd;text-align:left}th{font-size:11px}tfoot td{font-weight:bold}.total{text-align:right;font-size:20px;margin-top:20px}.note{margin-top:28px;color:#65718a;font-size:12px}@media print{button{display:none}}</style></head><body><header><div><h1>AQUANIC</h1><p>Freshness in Every Drop.</p></div><div><h2>Sales Order</h2><b>'+escapeHtml(o.order_number)+'</b><p>'+orderDate(o.ordered_at)+'</p></div></header><h3>Customer</h3><p><b>'+escapeHtml(c.name||"")+'</b><br>'+escapeHtml(c.phone||"")+'<br>'+escapeHtml([a.address_line1,a.address_line2,a.area,a.landmark,a.city,a.postal_code].filter(Boolean).join(", "))+'</p><table><thead><tr><th>Product</th><th>SKU</th><th>Qty</th><th>Rate</th><th>Discount</th><th>Amount</th></tr></thead><tbody>'+rows+'</tbody></table><div class="total">Total: '+orderCurrency.format(o.grand_total)+'</div><p class="note">Order copy only — not a GST tax invoice. Tax calculation is not configured in this module.</p><script>window.onload=()=>window.print();<\/script></body></html>');
     win.document.close();
   }
+
+
+  // Orders & Sales event handlers
+  $("#newOrder").addEventListener("click",()=>openOrderEditor().catch(error=>toast("Could not open order form: "+error.message)));
+  $("#refreshOrders").addEventListener("click",loadOrders);
+  $("#orderSearch").addEventListener("input",renderOrderRows);
+  ["#orderStatusFilter","#orderFromDate","#orderToDate"].forEach(selector=>$(selector).addEventListener("change",renderOrderRows));
+  $("#orderCustomer").addEventListener("change",async()=>{
+    try{await loadOrderAddresses($("#orderCustomer").value);await loadOrderCustomerPrices($("#orderCustomer").value);}
+    catch(error){setOrderFormMessage("Could not load customer pricing: "+error.message,"error");}
+  });
+  $("#addOrderLine").addEventListener("click",()=>addOrderLine());
+  $("#orderForm").addEventListener("submit",saveOrderForm);
+  $("#cancelOrderEdit").addEventListener("click",()=>setOrderView(activeOrder?"detail":"list"));
+  $("#cancelOrderEditBottom").addEventListener("click",()=>setOrderView(activeOrder?"detail":"list"));
+  $("#backToOrders").addEventListener("click",()=>{setOrderView("list");loadOrders();});
+  $("#editOrder").addEventListener("click",()=>openOrderEditor(activeOrder).catch(error=>toast("Could not edit order: "+error.message)));
+  $("#confirmOrder").addEventListener("click",confirmCurrentOrder);
+  $("#cancelOrder").addEventListener("click",cancelCurrentOrder);
+  $("#printOrder").addEventListener("click",printCurrentOrder);
 
   // Customer CRM event handlers
   $("#addCustomer").addEventListener("click",()=>openCustomerEditor());
