@@ -884,7 +884,7 @@
   async function loadOrderStaff(){
     const {data,error}=await client.from("organization_members").select("user_id,role,profiles(full_name,status)").eq("organization_id",ORG_ID).eq("active",true).order("role");
     if(error)throw error;
-    return data||[];
+    return (data||[]).filter(m=>["delivery_staff","delivery","delivery_manager"].includes(m.role)&&m.profiles?.status==="active");
   }
   function renderOrderDetail(){
     const o=activeOrder,c=o.customers||{},a=o.customer_addresses||{};
