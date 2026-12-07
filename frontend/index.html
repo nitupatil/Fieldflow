@@ -68,6 +68,7 @@
       <button class="foundation-nav" data-panel="overview"><span>▦</span> Foundation overview</button>
       <button class="foundation-nav" data-panel="profile"><span>♙</span> My profile</button>
       <button class="foundation-nav" data-panel="team"><span>♧</span> Team & access</button>
+      <button id="customersNav" class="foundation-nav" data-panel="customers" hidden><span>♙</span> Customers</button>
       <div class="foundation-sidebar-bottom"><div class="foundation-user"><div id="sideAvatar" class="profile-avatar">A</div><div class="profile-meta"><b id="sideUserName">Team member</b><small id="sideUserRole">Member</small></div></div><button id="logoutButton" class="button button-light foundation-logout">Sign out ↗</button></div>
     </aside>
     <section class="foundation-main">
@@ -189,6 +190,51 @@
           <div id="rolePermissionEditor" class="foundation-permission-grid">Loading permission catalogue…</div>
           <div class="foundation-permission-footer"><p id="permissionMessage" class="auth-message" role="status"></p><button id="saveRolePermissions" class="button button-primary" type="button">Save role permissions</button></div>
         </article>
+      </section>
+      <section id="customersPanel" class="foundation-panel" hidden>
+        <div id="customersListView">
+          <div class="crm-heading"><div><span class="eyebrow">MODULE 03 / AQUANIC CRM</span><h2>Customers, clearly organised.</h2><p>One reliable record for every person and business you serve.</p></div><div class="crm-heading-actions"><button id="exportCustomers" class="button button-light" type="button">Export CSV</button><label class="button button-light crm-import-label" for="importCustomers">Import CSV<input id="importCustomers" type="file" accept=".csv,text/csv" hidden></label><button id="addCustomer" class="button button-primary" type="button">+ Add customer</button></div></div>
+          <div class="crm-summary"><article><span>All customers</span><strong id="crmTotal">—</strong></article><article><span>Active</span><strong id="crmActive">—</strong></article><article><span>Outstanding</span><strong id="crmOutstanding">—</strong></article></div>
+          <div class="crm-toolbar"><input id="customerSearch" class="foundation-input" type="search" placeholder="Search name, mobile or customer ID…"><select id="customerAreaFilter" class="foundation-select"><option value="">All areas</option></select><select id="customerTypeFilter" class="foundation-select"><option value="">All types</option><option value="individual">Individual</option><option value="shop">Shop</option><option value="hotel">Hotel</option><option value="office">Office</option><option value="society">Society</option><option value="distributor">Distributor</option></select><select id="customerStatusFilter" class="foundation-select"><option value="">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="blocked">Blocked</option></select></div>
+          <div id="customerNotice" class="foundation-notice" hidden></div>
+          <div class="foundation-card crm-table-card"><div class="foundation-table-wrap"><table class="foundation-table crm-table"><thead><tr><th>CUSTOMER</th><th>CUSTOMER ID</th><th>TYPE</th><th>AREA</th><th>CONTACT</th><th>STATUS</th><th></th></tr></thead><tbody id="customerRows"><tr><td colspan="7">Loading customers…</td></tr></tbody></table></div></div>
+        </div>
+        <section id="customerEditor" class="foundation-card crm-editor" hidden>
+          <div class="foundation-card-head"><div><span class="eyebrow">CUSTOMER RECORD</span><h3 id="customerEditorTitle">Add customer</h3><p>Required fields are marked with an asterisk.</p></div><button id="cancelCustomerEdit" type="button" class="button button-light">← Back</button></div>
+          <form id="customerForm" class="crm-form">
+            <div class="crm-form-section"><h4>Basic information</h4><div class="crm-form-grid">
+              <div class="form-field"><label for="customerType">CUSTOMER TYPE *</label><select id="customerType" class="foundation-select" required><option value="individual">Individual</option><option value="shop">Shop</option><option value="hotel">Hotel</option><option value="office">Office</option><option value="society">Society</option><option value="distributor">Distributor</option></select></div>
+              <div class="form-field"><label for="customerName">CUSTOMER / BUSINESS NAME *</label><input id="customerName" class="foundation-input" maxlength="160" required placeholder="Name or business name"></div>
+              <div class="form-field"><label for="customerPhone">PRIMARY MOBILE *</label><input id="customerPhone" class="foundation-input" type="tel" inputmode="tel" maxlength="20" required placeholder="10-digit mobile number"></div>
+              <div class="form-field"><label for="customerAlternate">ALTERNATE MOBILE</label><input id="customerAlternate" class="foundation-input" type="tel" inputmode="tel" maxlength="20"></div>
+              <div class="form-field"><label for="customerWhatsapp">WHATSAPP NUMBER</label><input id="customerWhatsapp" class="foundation-input" type="tel" inputmode="tel" maxlength="20"></div>
+              <div class="form-field"><label for="customerEmail">EMAIL</label><input id="customerEmail" class="foundation-input" type="email" maxlength="160"></div>
+              <div class="form-field"><label for="customerStatus">STATUS</label><select id="customerStatus" class="foundation-select"><option value="active">Active</option><option value="inactive">Inactive</option><option value="blocked">Blocked</option></select></div>
+              <div class="form-field"><label for="customerOpeningBalance">OPENING BALANCE (₹)</label><input id="customerOpeningBalance" class="foundation-input" type="number" min="0" step="0.01" value="0"></div>
+            </div></div>
+            <div class="crm-form-section"><h4>Billing & primary delivery address</h4><div class="crm-form-grid">
+              <div class="form-field crm-span-2"><label for="customerBilling">BILLING ADDRESS</label><textarea id="customerBilling" class="foundation-input" rows="2" placeholder="Billing address"></textarea></div>
+              <div class="form-field"><label for="customerAddress">DELIVERY ADDRESS *</label><input id="customerAddress" class="foundation-input" maxlength="240" required placeholder="Flat / shop / building, street"></div>
+              <div class="form-field"><label for="customerAddress2">ADDRESS LINE 2</label><input id="customerAddress2" class="foundation-input" maxlength="180"></div>
+              <div class="form-field"><label for="customerArea">AREA / LOCALITY *</label><input id="customerArea" class="foundation-input" maxlength="100" required placeholder="e.g. Bavdhan"></div>
+              <div class="form-field"><label for="customerLandmark">LANDMARK</label><input id="customerLandmark" class="foundation-input" maxlength="140"></div>
+              <div class="form-field"><label for="customerPostal">PIN CODE</label><input id="customerPostal" class="foundation-input" inputmode="numeric" maxlength="6"></div>
+              <div class="form-field"><label for="customerLatitude">LATITUDE</label><input id="customerLatitude" class="foundation-input" type="number" step="any" min="-90" max="90"></div>
+              <div class="form-field"><label for="customerLongitude">LONGITUDE</label><input id="customerLongitude" class="foundation-input" type="number" step="any" min="-180" max="180"></div>
+            </div></div>
+            <div class="form-field"><label for="customerNotes">INTERNAL NOTES</label><textarea id="customerNotes" class="foundation-input" rows="3" maxlength="2000" placeholder="Useful details for your team"></textarea></div>
+            <p id="customerFormMessage" class="auth-message" role="status"></p><div class="crm-form-actions"><button id="saveCustomer" class="button button-primary" type="submit">Save customer</button><button class="button button-light" type="button" id="cancelCustomerEditBottom">Cancel</button></div>
+          </form>
+        </section>
+        <section id="customerProfile" class="foundation-card crm-profile" hidden>
+          <div class="crm-profile-head"><button id="backToCustomers" class="button button-light" type="button">← Customers</button><div class="crm-profile-actions"><button id="editCustomer" class="button button-light" type="button">Edit customer</button></div></div>
+          <div id="customerProfileHeader" class="crm-profile-identity"></div>
+          <div class="crm-profile-metrics" id="customerProfileMetrics"></div>
+          <nav class="crm-tabs" id="customerTabs" aria-label="Customer profile tabs">
+            <button type="button" data-customer-tab="overview" class="active">Overview</button><button type="button" data-customer-tab="orders">Orders</button><button type="button" data-customer-tab="payments">Payments</button><button type="button" data-customer-tab="ledger">Ledger</button><button type="button" data-customer-tab="addresses">Addresses</button><button type="button" data-customer-tab="jars">Jar history</button><button type="button" data-customer-tab="notes">Notes</button><button type="button" data-customer-tab="pricing">Pricing</button>
+          </nav>
+          <div id="customerTabContent" class="crm-tab-content"></div>
+        </section>
       </section>
       <footer class="foundation-footer"><span>Fieldflow · Aquanic</span><span>Module 01 — Foundation</span></footer>
     </section>
