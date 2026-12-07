@@ -81,15 +81,56 @@
       table.innerHTML='<table><thead><tr>'+def.headers.map(h=>'<th>'+h+'</th>').join("")+'</tr></thead><tbody>'+rows.map(record=>'<tr>'+def.map(record).map((value,index)=>'<td>'+(index===0?'<b class="order-id">'+escapeHtml(value)+'</b>':index===def.headers.length-1&&["STATUS","STAGE"].includes(def.headers[index])?'<span class="pill '+(String(value).toLowerCase()==="active"||String(value).toLowerCase()==="confirmed"||String(value).toLowerCase()==="delivered"?"delivered":"pending")+'">'+escapeHtml(value)+'</span>':escapeHtml(value))+'</td>').join("")+'</tr>').join("")+'</tbody></table>';
     }catch(error){const status=$("#moduleConnectionStatus");if(status)status.textContent="Database query failed";table.innerHTML='<div class="empty-state"><strong>Could not load records</strong><p>'+escapeHtml(error.message)+'</p></div>';}
   }
+  async function loadStaffData(){
+    const table=$("#moduleTable"),status=$("#moduleConnectionStatus");
+    if(!table||!supabaseClient||!sessionStorage.getItem("fieldflow_token"))return;
+    table.innerHTML='<div class="empty-state"><strong>Loading team…</strong><p>Fetching Aquanic team members and role permissions.</p></div>';
+    try{
+      const [membersResult,profilesResult,rolesResult]=await Promise.all([
+        supabaseClient.from("organization_members").select("user_id,role,active").order("created_at",{ascending:true}),
+        supabaseClient.from("profiles").select("id,full_name,phone,status"),
+        supabaseClient.from("role_permissions").select("role,permission_code").order("role").order("permission_code")
+      ]);
+      if(membersResult.error)throw membersResult.error;
+      if(profilesResult.error)throw profilesResult.error;
+      if(rolesResult.error)throw rolesResult.error;
+      const profiles=new Map((profilesResult.data||[]).map(p=>[p.id,p]));
+      const roleMap={};
+      (rolesResult.data||[]).forEach(x=>(roleMap[x.role]||(roleMap[x.role]=[])).push(x.permission_code));
+      const roles=Object.keys(roleMap).sort((a,b)=>a.localeCompare(b));
+      const members=membersResult.data||[];
+      const rows=members.map(m=>{
+        const p=profiles.get(m.user_id)||{};
+        const name=p.full_name||("Team member "+m.user_id.slice(0,8));
+        return '<tr><td><b>'+escapeHtml(name)+'</b><div class="eyebrow">'+escapeHtml(p.phone||"No phone added")+'</div></td><td><select class="module-search" data-staff-role="'+escapeHtml(m.user_id)+'" style="min-width:150px">'+roles.map(r=>'<option value="'+escapeHtml(r)+'" '+(r===m.role?'selected':'')+'>'+escapeHtml(titleCase(r.replace(/_/g," ")))+'</option>').join("")+'</select></td><td><span class="pill '+(m.active&&p.status!=="inactive"?"delivered":"pending")+'">'+(m.active&&p.status!=="inactive"?"Active":"Inactive")+'</span></td><td>'+((roleMap[m.role]||[]).length)+' permissions</td><td><button class="button button-light" data-save-staff="'+escapeHtml(m.user_id)+'">Save role</button></td></tr>';
+      }).join("");
+      const roleCards=roles.map(r=>'<details class="panel" style="padding:12px;margin:8px 0"><summary style="cursor:pointer;font-weight:600">'+escapeHtml(titleCase(r.replace(/_/g," ")))+' · '+roleMap[r].length+' permissions</summary><p style="margin-top:10px;line-height:1.8">'+roleMap[r].map(escapeHtml).join(" · ")+'</p></details>').join("");
+      table.innerHTML='<div class="panel" style="padding:14px;margin-bottom:14px"><div class="panel-heading"><div><h3>Team members</h3><p>Assign an existing team member to a predefined role. Changes are checked by database permissions.</p></div><span class="pill delivered">'+members.length+' members</span></div><div style="overflow-x:auto"><table><thead><tr><th>TEAM MEMBER</th><th>ROLE</th><th>STATUS</th><th>ACCESS</th><th>ACTION</th></tr></thead><tbody>'+(rows||'<tr><td colspan="5">No team members found.</td></tr>')+'</tbody></table></div></div><div class="panel" style="padding:14px"><h3>Role permission matrix</h3><p>These are the permissions currently configured for each role.</p>'+roleCards+'</div>';
+      if(status)status.textContent="Database connected · staff and permissions";
+      $("[data-save-staff]").forEach(button=>button.addEventListener("click",async()=>{
+        const id=button.dataset.saveStaff,select=$('[data-staff-role="'+id+'"]'),role=select?.value;
+        if(!role)return;
+        button.disabled=true;button.textContent="Saving…";
+        const {error}=await supabaseClient.from("organization_members").update({role}).eq("organization_id","a43a7998-0649-4807-8b08-d62beb3e7a0a").eq("user_id",id);
+        button.disabled=false;button.textContent="Save role";
+        if(error){notify("Could not update role: "+error.message);return;}
+        notify("Team member role updated. Their permissions refresh on next sign-in.");
+        await loadStaffData();
+      }));
+    }catch(error){
+      if(status)status.textContent="Staff data query failed";
+      table.innerHTML='<div class="empty-state"><strong>Could not load staff and permissions</strong><p>'+escapeHtml(error.message)+'</p></div>';
+    }
+  }
   function renderModule(page){
     const [title,description]=moduleInfo[page];
     const addLabel={orders:"New order",pos:"New sale",customers:"Add customer",leads:"Add lead",delivery:"Create delivery run",inventory:"Record movement",products:"Add product",suppliers:"Add supplier",accounts:"Record transaction",reports:"Export report",staff:"Invite staff",settings:"Save settings"}[page];
     content.innerHTML='<div class="page-heading"><div><div class="eyebrow">AQUANIC WORKSPACE / '+title.toUpperCase()+'</div><h1>'+title+'</h1><p>'+description+'</p></div><div class="heading-actions"><button class="button button-light" id="moduleRefresh">↻ &nbsp; Refresh</button><button class="button button-primary" id="moduleCreate">＋ &nbsp; '+addLabel+'</button></div></div><div class="panel" style="margin-bottom:15px"><div class="panel-heading"><div><h2>'+title+' overview</h2><p>Live workspace records · secured by Supabase access policies</p></div><span class="pill pending" id="moduleConnectionStatus">Checking database…</span></div></div><div class="module-toolbar"><input class="module-search" id="moduleSearch" placeholder="Search '+title.toLowerCase()+'..." type="search"><span class="eyebrow">'+(demoRows[page]?.length||0)+' SAMPLE RECORDS</span></div><div class="module-table" id="moduleTable">'+tableMarkup(page)+'</div><footer class="page-footer"><span>© 2026 Fieldflow · Aquanic</span><span>Supabase connected · Asia/Kolkata</span></footer>';
     const createPermission={orders:"orders.create",pos:"orders.create",customers:"customers.create",leads:"leads.create",delivery:"delivery.assign",inventory:"inventory.receive",products:"products.create",suppliers:"purchases.create",accounts:"accounts.create_voucher",reports:"accounts.reports",staff:"staff.create",settings:"settings.update"}[page];
     const canCreate=!sessionStorage.getItem("fieldflow_token")||new Set(JSON.parse(sessionStorage.getItem("fieldflow_permissions")||"[]")).has(createPermission);
-    $("#moduleCreate").hidden=!canCreate;
+    $("#moduleCreate").hidden=page==="staff"||!canCreate;
     $("#moduleCreate").addEventListener("click",()=>openCreate(page));
-    loadModuleData(page);
+    if(page==="staff")loadStaffData();else loadModuleData(page);
     $("#moduleRefresh").addEventListener("click",()=>loadModuleData(page));
     $("#moduleSearch").addEventListener("input",e=>{$$("#moduleTable tbody tr").forEach(tr=>tr.hidden=!tr.textContent.toLowerCase().includes(e.target.value.toLowerCase()))});
   }
