@@ -98,9 +98,6 @@
     $("#panelTitle").textContent={overview:"Workspace overview",profile:"My profile",team:"Team & access"}[name];
     if(name==="team")loadTeam();
   }
-  function canManageTeam(){
-    return currentMember?.role==="admin"||currentPermissions.includes("staff.permissions");
-  }
   let teamRoles = [], teamRolePermissions = [], permissionCatalog = [];
   let selectedPermissionCodes = new Set();
   function hasPermission(code){return currentMember?.role==="admin"||currentPermissions.includes(code);}
@@ -148,8 +145,9 @@
         const active=member.active&&member.profile_status==="active";
         const options=assignableRoles.map(role=>'<option value="'+escapeHtml(role)+'" '+(member.role===role?"selected":"")+'>'+escapeHtml(roleLabel(role))+'</option>').join("");
         const canEdit=hasPermission("staff.update")&&member.user_id!==currentUser.id;
-        const roleCell=canEdit?'<select class="foundation-select" data-role="'+member.user_id+'">'+options+'</select>':escapeHtml(roleLabel(member.role));
-        const actions=member.user_id===currentUser.id?'<span class="foundation-self">You</span>':(canEdit?'<button class="button button-light foundation-save" data-save="'+member.user_id+'">Save</button><button class="button button-light foundation-toggle" data-toggle="'+member.user_id+'" data-active="'+String(member.active)+'">'+(member.active?"Deactivate":"Activate")+'</button>':'—');
+        const canEditRole=canEdit&&assignableRoles.includes(member.role);
+        const roleCell=canEditRole?'<select class="foundation-select" data-role="'+member.user_id+'">'+options+'</select>':escapeHtml(roleLabel(member.role));
+        const actions=member.user_id===currentUser.id?'<span class="foundation-self">You</span>':(canEdit?((canEditRole?'<button class="button button-light foundation-save" data-save="'+member.user_id+'">Save</button>':'')+'<button class="button button-light foundation-toggle" data-toggle="'+member.user_id+'" data-active="'+String(member.active)+'">'+(member.active?"Deactivate":"Activate")+'</button>'):'—');
         return '<tr><td><strong>'+escapeHtml(member.full_name)+'</strong><small>'+escapeHtml(member.email||"No email available")+'</small></td><td>'+roleCell+'</td><td><span class="foundation-pill '+(active?"active":"inactive")+'">'+(active?(member.invited?"Invitation pending":"Active"):"Inactive")+'</span></td><td>'+((roleMap[member.role]||[]).length)+' permissions</td><td>'+actions+'</td></tr>';
       }).join("")||'<tr><td colspan="5">No team members found.</td></tr>';
       const inviteRoleOptions=assignableRoles.map(role=>'<option value="'+escapeHtml(role)+'">'+escapeHtml(roleLabel(role))+'</option>').join("");
