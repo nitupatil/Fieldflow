@@ -82,7 +82,8 @@
     $("#sideOrgName").textContent=orgName;$("#overviewOrg").textContent=orgName;
     if(location.hash && location.hash!=="#foundation") location.hash="#foundation";
     $("#dashboardNav").hidden=!hasPermission("dashboard.view");
-    setPanel(hasPermission("dashboard.view")?"dashboard":"overview");
+    $("#customersNav").hidden=!hasPermission("customers.view");
+    setPanel(hasPermission("dashboard.view")?"dashboard":(hasPermission("customers.view")?"customers":"overview"));
     setupDashboardRealtime();
   }
   async function handleSession(session){
@@ -95,14 +96,15 @@
     }
   }
   function setPanel(name){
-    const panels={dashboard:"#dashboardPanel",overview:"#overviewPanel",profile:"#profilePanel",team:"#teamPanel"};
+    const panels={dashboard:"#dashboardPanel",overview:"#overviewPanel",profile:"#profilePanel",team:"#teamPanel",customers:"#customersPanel"};
     if(!panels[name])name="overview";
     if(name==="dashboard"&&!hasPermission("dashboard.view"))name="overview";
     Object.entries(panels).forEach(([key,selector])=>$(selector).hidden=key!==name);
     $$(".foundation-nav").forEach(button=>button.classList.toggle("active",button.dataset.panel===name));
-    $("#panelTitle").textContent={dashboard:"Business dashboard",overview:"Foundation overview",profile:"My profile",team:"Team & access"}[name];
+    $("#panelTitle").textContent={dashboard:"Business dashboard",overview:"Foundation overview",profile:"My profile",team:"Team & access",customers:"Customer management"}[name];
     if(name==="dashboard")loadDashboard();
     if(name==="team")loadTeam();
+    if(name==="customers")loadCustomers();
   }
 
   let dashboardPayload=null, dashboardPreset="today", dashboardChannel=null, dashboardRefreshTimer=null, dashboardActive=false;
@@ -351,6 +353,282 @@
   function escapeHtml(value){
     return String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
   }
+
+  // Module 03 — Customer CRM
+  let customerRowsCache=[], activeCustomer=null, activeCustomerAddress=null, activeCustomerTab="overview";
+  const customerTypes={individual:"Individual",shop:"Shop",hotel:"Hotel",office:"Office",society:"Society",distributor:"Distributor",business:"Business"};
+  const crmMoney=value=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2}).format(Number(value)||0);
+  const crmDate=value=>value?new Intl.DateTimeFormat("en-IN",{day:"2-digit",month:"short",year:"numeric"}).format(new Date(value)):"—";
+  const digits=value=>String(value||"").replace(/\D/g,"");
+  function validMobile(value){const d=digits(value);return d.length>=10&&d.length<=13;}
+  function crmNotice(message,isError=false){const n=$("#customerNotice");n.textContent=message;n.hidden=!message;n.dataset.state=isError?"error":"success";}
+  function setCustomerView(view){
+    $("#customersListView").hidden=view!=="list";
+    $("#customerEditor").hidden=view!=="editor";
+    $("#customerProfile").hidden=view!=="profile";
+  }
+  async function loadCustomers(){
+    if(!client||!hasPermission("customers.view"))return;
+    const body=$("#customerRows");body.innerHTML='<tr><td colspan="7">Loading customer records…</td></tr>';
+    try{
+      const {data,error}=await client.from("customers").select("id,code,name,customer_type,phone,alternate_phone,whatsapp_phone,email,status,opening_balance,billing_address,notes,created_at,customer_addresses(id,label,address_line1,address_line2,area,landmark,is_default)").eq("organization_id",ORG_ID).order("created_at",{ascending:false});
+      if(error)throw error;
+      customerRowsCache=data||[];
+      const areas=[...new Set(customerRowsCache.flatMap(c=>(c.customer_addresses||[]).map(a=>a.area).filter(Boolean)))].sort((a,b)=>a.localeCompare(b));
+      const areaSelect=$("#customerAreaFilter"),oldArea=areaSelect.value;
+      areaSelect.innerHTML='<option value="">All areas</option>'+areas.map(a=>'<option value="'+escapeHtml(a)+'">'+escapeHtml(a)+'</option>').join("");
+      if(areas.includes(oldArea))areaSelect.value=oldArea;
+      renderCustomerRows();
+      $("#crmTotal").textContent=customerRowsCache.length.toLocaleString("en-IN");
+      $("#crmActive").textContent=customerRowsCache.filter(c=>c.status==="active").length.toLocaleString("en-IN");
+      const outstanding=await customerOutstandingTotals(customerRowsCache.map(c=>c.id));
+      $("#crmOutstanding").textContent=crmMoney(outstanding);
+      crmNotice("");
+    }catch(error){
+      body.innerHTML='<tr><td colspan="7">Could not load customers: '+escapeHtml(error.message)+'</td></tr>';
+      crmNotice(error.message,true);
+    }
+  }
+  async function customerOutstandingTotals(ids){
+    if(!ids.length||!hasPermission("orders.view"))return 0;
+    const {data,error}=await client.from("orders").select("customer_id,grand_total").eq("organization_id",ORG_ID).in("customer_id",ids);
+    if(error)return 0;
+    const {data:payments}=await client.from("payments").select("customer_id,amount").eq("organization_id",ORG_ID).eq("payment_type","customer").in("customer_id",ids);
+    const totalOrders=(data||[]).reduce((n,r)=>n+Number(r.grand_total||0),0);
+    const totalPayments=(payments||[]).reduce((n,r)=>n+Number(r.amount||0),0);
+    return Math.max(0,totalOrders-totalPayments);
+  }
+  function renderCustomerRows(){
+    const q=$("#customerSearch").value.trim().toLowerCase(),area=$("#customerAreaFilter").value,type=$("#customerTypeFilter").value,status=$("#customerStatusFilter").value;
+    const rows=customerRowsCache.filter(c=>{
+      const address=(c.customer_addresses||[]).find(a=>a.is_default)||(c.customer_addresses||[])[0]||{};
+      const hay=[c.name,c.phone,c.alternate_phone,c.code,c.email].join(" ").toLowerCase();
+      return (!q||hay.includes(q))&&(!area||address.area===area)&&(!type||c.customer_type===type)&&(!status||c.status===status);
+    });
+    $("#customerRows").innerHTML=rows.map(c=>{
+      const a=(c.customer_addresses||[]).find(x=>x.is_default)||(c.customer_addresses||[])[0]||{};
+      return '<tr><td><button class="crm-customer-link" type="button" data-customer-open="'+c.id+'"><strong>'+escapeHtml(c.name)+'</strong><small>'+escapeHtml(c.email||"No email")+'</small></button></td><td><span class="crm-code">'+escapeHtml(c.code)+'</span></td><td>'+escapeHtml(customerTypes[c.customer_type]||c.customer_type)+'</td><td>'+escapeHtml(a.area||"—")+'</td><td><a href="tel:'+escapeHtml(c.phone)+'">'+escapeHtml(c.phone)+'</a></td><td><span class="foundation-pill '+(c.status==="active"?"active":"inactive")+'">'+escapeHtml(c.status)+'</span></td><td><button class="button button-light crm-view-button" data-customer-open="'+c.id+'" type="button">View ↗</button></td></tr>';
+    }).join("")||'<tr><td colspan="7" class="crm-empty">No customers match these filters.</td></tr>';
+    $("[data-customer-open]").forEach(b=>b.addEventListener("click",()=>openCustomerProfile(b.dataset.customerOpen)));
+  }
+  function clearCustomerForm(){
+    $("#customerForm").reset();$("#customerOpeningBalance").value="0";$("#customerFormMessage").textContent="";
+    $("#customerType").value="individual";$("#customerStatus").value="active";
+  }
+  function openCustomerEditor(customer=null,address=null){
+    if(customer&&!hasPermission("customers.update")){toast("You do not have permission to edit customers.");return;}
+    if(!customer&&!hasPermission("customers.create")){toast("You do not have permission to add customers.");return;}
+    activeCustomer=customer;activeCustomerAddress=address;
+    clearCustomerForm();
+    $("#customerEditorTitle").textContent=customer?"Edit customer":"Add customer";
+    if(customer){
+      $("#customerType").value=customer.customer_type||"individual";$("#customerName").value=customer.name||"";
+      $("#customerPhone").value=customer.phone||"";$("#customerAlternate").value=customer.alternate_phone||"";
+      $("#customerWhatsapp").value=customer.whatsapp_phone||"";$("#customerEmail").value=customer.email||"";
+      $("#customerStatus").value=customer.status||"active";$("#customerOpeningBalance").value=customer.opening_balance||0;
+      $("#customerBilling").value=customer.billing_address||"";$("#customerNotes").value=customer.notes||"";
+      $("#customerAddress").value=address?.address_line1||"";$("#customerAddress2").value=address?.address_line2||"";
+      $("#customerArea").value=address?.area||"";$("#customerLandmark").value=address?.landmark||"";
+      $("#customerPostal").value=address?.postal_code||"";$("#customerLatitude").value=address?.latitude??"";
+      $("#customerLongitude").value=address?.longitude??"";
+    }
+    setCustomerView("editor");$("#customerName").focus();
+  }
+  function closeCustomerEditor(){setCustomerView(activeCustomer?"profile":"list");}
+  async function saveCustomer(event){
+    event.preventDefault();
+    if(!requireClient($("#customerFormMessage")))return;
+    const name=$("#customerName").value.trim(),phone=$("#customerPhone").value.trim(),area=$("#customerArea").value.trim(),line1=$("#customerAddress").value.trim();
+    if(!name||!phone||!line1||!area){showMessage($("#customerFormMessage"),"Name, primary mobile and a complete delivery address are required.","error");return;}
+    if(!validMobile(phone)){showMessage($("#customerFormMessage"),"Enter a valid mobile number (10–13 digits including country code).","error");return;}
+    for(const [label,value] of [["Alternate mobile",$("#customerAlternate").value],["WhatsApp number",$("#customerWhatsapp").value]]){
+      if(value.trim()&&!validMobile(value)){showMessage($("#customerFormMessage"),label+" is not a valid mobile number.","error");return;}
+    }
+    const email=$("#customerEmail").value.trim();
+    if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){showMessage($("#customerFormMessage"),"Enter a valid email address.","error");return;}
+    const postal=$("#customerPostal").value.trim();
+    if(postal&& !/^\d{6}$/.test(postal)){showMessage($("#customerFormMessage"),"PIN code must contain 6 digits.","error");return;}
+    const lat=$("#customerLatitude").value.trim(),lon=$("#customerLongitude").value.trim();
+    if((lat&&!lon)||(!lat&&lon)){showMessage($("#customerFormMessage"),"Enter both latitude and longitude, or leave both blank.","error");return;}
+    const button=$("#saveCustomer");button.disabled=true;button.textContent="Saving…";
+    try{
+      let duplicate=client.from("customers").select("id,name,phone,code").eq("organization_id",ORG_ID).eq("phone",phone);
+      if(activeCustomer)duplicate=duplicate.neq("id",activeCustomer.id);
+      const {data:matches,error:duplicateError}=await duplicate.limit(5);
+      if(duplicateError)throw duplicateError;
+      if(matches?.length){showMessage($("#customerFormMessage"),"Possible duplicate: "+matches.map(m=>m.name+" ("+m.code+")").join(", ")+". Check the existing record before saving.","error");return;}
+      const payload={
+        organization_id:ORG_ID,name,customer_type:$("#customerType").value,phone,
+        alternate_phone:$("#customerAlternate").value.trim()||null,
+        whatsapp_phone:$("#customerWhatsapp").value.trim()||null,email:email||null,
+        status:$("#customerStatus").value,opening_balance:Number($("#customerOpeningBalance").value)||0,
+        billing_address:$("#customerBilling").value.trim()||null,notes:$("#customerNotes").value.trim()||null
+      };
+      let saved;
+      if(activeCustomer){
+        const {data,error}=await client.from("customers").update(payload).eq("id",activeCustomer.id).select("*").single();
+        if(error)throw error;saved=data;
+      }else{
+        payload.created_by=currentUser.id;
+        const {data,error}=await client.from("customers").insert(payload).select("*").single();
+        if(error)throw error;saved=data;
+      }
+      const addressPayload={
+        customer_id:saved.id,label:"Primary",contact_name:name,phone,
+        address_line1:line1,address_line2:$("#customerAddress2").value.trim()||null,
+        area,landmark:$("#customerLandmark").value.trim()||null,
+        postal_code:postal||null,latitude:lat?Number(lat):null,longitude:lon?Number(lon):null,
+        city:"Pune",district:"Pune",state:"Maharashtra",is_default:true
+      };
+      if(activeCustomerAddress){
+        const {error}=await client.from("customer_addresses").update(addressPayload).eq("id",activeCustomerAddress.id);
+        if(error)throw error;
+      }else{
+        await client.from("customer_addresses").update({is_default:false}).eq("customer_id",saved.id);
+        const {error}=await client.from("customer_addresses").insert(addressPayload);
+        if(error)throw error;
+      }
+      activeCustomer=saved;activeCustomerAddress=null;
+      toast(activeCustomer?"Customer saved successfully.":"Customer created successfully.");
+      await loadCustomers();await openCustomerProfile(saved.id);
+    }catch(error){showMessage($("#customerFormMessage"),"Could not save customer: "+error.message,"error");}
+    finally{button.disabled=false;button.textContent="Save customer";}
+  }
+  async function openCustomerProfile(id){
+    if(!hasPermission("customers.view"))return;
+    try{
+      const {data,error}=await client.from("customers").select("*").eq("id",id).eq("organization_id",ORG_ID).single();
+      if(error)throw error;
+      activeCustomer=data;activeCustomerAddress=null;activeCustomerTab="overview";
+      const [addresses,orders,payments,notes,jars,prices]=await Promise.all([
+        client.from("customer_addresses").select("*").eq("customer_id",id).order("is_default",{ascending:false}).order("created_at",{ascending:true}),
+        hasPermission("orders.view")?client.from("orders").select("id,order_number,status,payment_status,ordered_at,grand_total,delivery_date").eq("customer_id",id).order("ordered_at",{ascending:false}):Promise.resolve({data:[],error:null}),
+        hasPermission("payments.view")?client.from("payments").select("id,receipt_number,payment_type,method,amount,paid_at,reference_number,order_id").eq("customer_id",id).order("paid_at",{ascending:false}):Promise.resolve({data:[],error:null}),
+        client.from("customer_notes").select("id,note,created_at,created_by").eq("customer_id",id).order("created_at",{ascending:false}),
+        hasPermission("jars.view")?client.from("jar_balances").select("id,jar_type_id,condition,quantity,holder_type,holder_id").eq("holder_id",id):Promise.resolve({data:[],error:null}),
+        client.from("customer_product_prices").select("id,product_id,unit_price,valid_from,valid_until,products(name,sku)").eq("customer_id",id).order("valid_from",{ascending:false})
+      ]);
+      for(const r of [addresses,orders,payments,notes,jars,prices])if(r.error)throw r.error;
+      activeCustomer._addresses=addresses.data||[];activeCustomer._orders=orders.data||[];
+      activeCustomer._payments=payments.data||[];activeCustomer._notes=notes.data||[];
+      activeCustomer._jars=jars.data||[];activeCustomer._prices=prices.data||[];
+      activeCustomer._jarTypes={};
+      if(activeCustomer._jars.length){
+        const {data:types}=await client.from("jar_types").select("id,name,code").in("id",activeCustomer._jars.map(j=>j.jar_type_id));
+        (types||[]).forEach(t=>activeCustomer._jarTypes[t.id]=t);
+      }
+      const {data:productList}=await client.from("products").select("id,name,sku").eq("organization_id",ORG_ID).eq("status","active").order("name");
+      activeCustomer._productList=productList||[];
+      renderCustomerProfile();setCustomerView("profile");
+    }catch(error){crmNotice("Could not open customer profile: "+error.message,true);setCustomerView("list");}
+  }
+  function renderCustomerProfile(){
+    const c=activeCustomer,a=c._addresses.find(x=>x.is_default)||c._addresses[0]||{};
+    $("#customerProfileHeader").innerHTML='<div class="crm-avatar">'+escapeHtml(initials(c.name,c.phone))+'</div><div><span class="eyebrow">'+escapeHtml(c.code)+'</span><h2>'+escapeHtml(c.name)+'</h2><p>'+escapeHtml(customerTypes[c.customer_type]||c.customer_type)+' · '+escapeHtml(a.area||"Area not added")+' · <span class="foundation-pill '+(c.status==="active"?"active":"inactive")+'">'+escapeHtml(c.status)+'</span></p><div class="crm-contact-links"><a href="tel:'+escapeHtml(c.phone)+'">Call '+escapeHtml(c.phone)+'</a>'+(c.whatsapp_phone?'<a target="_blank" rel="noopener" href="https://wa.me/'+digits(c.whatsapp_phone)+'">WhatsApp</a>':"")+(c.email?'<a href="mailto:'+escapeHtml(c.email)+'">'+escapeHtml(c.email)+'</a>':"")+'</div></div>';
+    const orderTotal=c._orders.reduce((n,o)=>n+Number(o.grand_total||0),0),paymentTotal=c._payments.filter(p=>p.payment_type==="customer").reduce((n,p)=>n+Number(p.amount||0),0);
+    const due=Math.max(0,Number(c.opening_balance||0)+orderTotal-paymentTotal);
+    const jarTotal=c._jars.reduce((n,j)=>n+Number(j.quantity||0),0);
+    $("#customerProfileMetrics").innerHTML='<article><span>Outstanding</span><strong>'+crmMoney(due)+'</strong></article><article><span>Total orders</span><strong>'+c._orders.length+'</strong></article><article><span>Payments received</span><strong>'+crmMoney(paymentTotal)+'</strong></article><article><span>Jar balance</span><strong>'+jarTotal+'</strong></article>';
+    $("#editCustomer").hidden=!hasPermission("customers.update");
+    $("[data-customer-tab]").forEach(b=>b.classList.toggle("active",b.dataset.customerTab===activeCustomerTab));
+    renderCustomerTab();
+  }
+  function renderCustomerTab(){
+    const c=activeCustomer,n=$("#customerTabContent");
+    if(activeCustomerTab==="overview"){
+      const a=c._addresses.find(x=>x.is_default)||c._addresses[0]||{};
+      n.innerHTML='<div class="crm-overview-grid"><article><h4>Contact information</h4><p><b>Primary:</b> '+escapeHtml(c.phone)+'</p><p><b>Alternate:</b> '+escapeHtml(c.alternate_phone||"—")+'</p><p><b>WhatsApp:</b> '+escapeHtml(c.whatsapp_phone||"—")+'</p><p><b>Email:</b> '+escapeHtml(c.email||"—")+'</p></article><article><h4>Primary delivery address</h4><p>'+escapeHtml([a.address_line1,a.address_line2,a.area,a.landmark,a.postal_code].filter(Boolean).join(", ")||"No delivery address")+'</p><p><b>Billing:</b> '+escapeHtml(c.billing_address||"Same as delivery / not provided")+'</p><p><b>Coordinates:</b> '+(a.latitude&&a.longitude?escapeHtml(a.latitude+", "+a.longitude):"Not provided")+'</p></article><article><h4>Account</h4><p><b>Opening balance:</b> '+crmMoney(c.opening_balance)+'</p><p><b>Customer since:</b> '+crmDate(c.created_at)+'</p><p><b>Internal note:</b> '+escapeHtml(c.notes||"No internal notes")+'</p></article></div>';
+    }else if(activeCustomerTab==="orders"){
+      n.innerHTML=crmTable(["ORDER","DATE","STATUS","PAYMENT","TOTAL"],c._orders.map(o=>[o.order_number,crmDate(o.ordered_at),o.status,o.payment_status,crmMoney(o.grand_total)]),"No order history yet.");
+    }else if(activeCustomerTab==="payments"){
+      n.innerHTML=crmTable(["RECEIPT","DATE","METHOD","REFERENCE","AMOUNT"],c._payments.map(p=>[p.receipt_number,crmDate(p.paid_at),p.method,p.reference_number||"—",crmMoney(p.amount)]),"No payment history yet.");
+    }else if(activeCustomerTab==="ledger"){
+      const entries=[...c._orders.map(o=>({date:o.ordered_at,ref:o.order_number,detail:"Order · "+o.status,debit:Number(o.grand_total),credit:0})),...c._payments.map(p=>({date:p.paid_at,ref:p.receipt_number,detail:"Payment · "+p.method,debit:0,credit:Number(p.amount)}))].sort((a,b)=>new Date(a.date)-new Date(b.date));
+      let balance=Number(c.opening_balance||0);
+      const rows=[{date:"",ref:"Opening",detail:"Opening balance",debit:balance>0?balance:0,credit:balance<0?Math.abs(balance):0,balance},...entries.map(e=>{balance+=e.debit-e.credit;return {...e,balance};})];
+      n.innerHTML='<div class="crm-ledger-summary"><span>Current balance</span><strong>'+crmMoney(balance)+'</strong></div>'+crmTable(["DATE","REFERENCE","DETAIL","DEBIT","CREDIT","BALANCE"],rows.map(r=>[r.date?crmDate(r.date):"—",r.ref,r.detail,crmMoney(r.debit),crmMoney(r.credit),crmMoney(r.balance)]),"No ledger entries.");
+    }else if(activeCustomerTab==="addresses"){
+      n.innerHTML='<div class="crm-tab-toolbar"><h4>Saved delivery addresses</h4>'+(hasPermission("customers.update")?'<button class="button button-primary" id="addCustomerAddress" type="button">+ Add address</button>':"")+'</div><div class="crm-address-grid">'+c._addresses.map(a=>'<article><div><b>'+escapeHtml(a.label)+'</b>'+(a.is_default?'<span class="foundation-tag">DEFAULT</span>':"")+'</div><p>'+escapeHtml([a.address_line1,a.address_line2,a.area,a.landmark,a.city,a.postal_code].filter(Boolean).join(", "))+'</p><small>'+escapeHtml(a.contact_name||c.name)+' · '+escapeHtml(a.phone||c.phone)+'</small></article>').join("")+'</div><div id="crmAddressFormWrap"></div>';
+      $("#addCustomerAddress")?.addEventListener("click",renderNewAddressForm);
+    }else if(activeCustomerTab==="jars"){
+      n.innerHTML=crmTable(["JAR TYPE","CONDITION","QUANTITY"],c._jars.map(j=>[c._jarTypes[j.jar_type_id]?.name||"Jar",j.condition,j.quantity]),"No jar balance recorded for this customer.")+'<p class="crm-muted">Jar movements are maintained in the jar ledger. This tab shows the current balance by jar type and condition.</p>';
+    }else if(activeCustomerTab==="notes"){
+      n.innerHTML='<div class="crm-notes-add"><textarea id="newCustomerNote" class="foundation-input" rows="3" maxlength="2000" placeholder="Add an internal note for your team…"></textarea><button id="saveCustomerNote" class="button button-primary" type="button">Add note</button></div><div class="crm-notes-list">'+c._notes.map(note=>'<article><p>'+escapeHtml(note.note)+'</p><small>'+crmDate(note.created_at)+' · Internal team note</small></article>').join("")+'</div>';
+      $("#saveCustomerNote").addEventListener("click",saveCustomerNote);
+    }else if(activeCustomerTab==="pricing"){
+      n.innerHTML='<div class="crm-tab-toolbar"><h4>Customer-specific product prices</h4></div>'+(hasPermission("customers.update")?'<form id="customerPriceForm" class="crm-inline-form"><select id="customerPriceProduct" class="foundation-select" required><option value="">Select product</option>'+c._productList.map(p=>'<option value="'+p.id+'">'+escapeHtml(p.name+' · '+p.sku)+'</option>').join("")+'</select><input id="customerPriceAmount" class="foundation-input" type="number" min="0.01" step="0.01" placeholder="Unit price ₹" required><input id="customerPriceFrom" class="foundation-input" type="date" required value="'+localISODate(new Date())+'"><button class="button button-primary" type="submit">Save price</button></form>':"") + crmTable(["PRODUCT","SKU","UNIT PRICE","VALID FROM","VALID UNTIL"],c._prices.map(p=>[p.products?.name||"Product",p.products?.sku||"—",crmMoney(p.unit_price),crmDate(p.valid_from),p.valid_until?crmDate(p.valid_until):"Open-ended"]),"No customer-specific prices.") ;
+      $("#customerPriceForm")?.addEventListener("submit",saveCustomerPrice);
+    }
+  }
+  function crmTable(headers,rows,empty){
+    return '<div class="foundation-table-wrap"><table class="foundation-table crm-data-table"><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join("")+'</tr></thead><tbody>'+(rows.length?rows.map(row=>'<tr>'+row.map(v=>'<td>'+escapeHtml(v)+'</td>').join("")+'</tr>').join(""):'<tr><td colspan="'+headers.length+'" class="crm-empty">'+empty+'</td></tr>')+'</tbody></table></div>';
+  }
+  function renderNewAddressForm(){
+    $("#crmAddressFormWrap").innerHTML='<form id="crmAddressForm" class="crm-address-form"><h4>Add delivery address</h4><div class="crm-form-grid"><input name="label" class="foundation-input" placeholder="Label (Home / Shop)" required><input name="contact_name" class="foundation-input" placeholder="Contact person"><input name="phone" class="foundation-input" placeholder="Mobile number"><input name="address_line1" class="foundation-input" placeholder="Address line 1" required><input name="address_line2" class="foundation-input" placeholder="Address line 2"><input name="area" class="foundation-input" placeholder="Area / locality" required><input name="landmark" class="foundation-input" placeholder="Landmark"><input name="postal_code" class="foundation-input" placeholder="PIN code" maxlength="6"></div><label class="crm-check"><input name="is_default" type="checkbox"> Set as default delivery address</label><button class="button button-primary" type="submit">Save address</button></form>';
+    $("#crmAddressForm").addEventListener("submit",async e=>{
+      e.preventDefault();const data=Object.fromEntries(new FormData(e.currentTarget).entries());
+      if(data.phone&&!validMobile(data.phone)){toast("Enter a valid contact mobile number.");return;}
+      try{
+        if(data.is_default)await client.from("customer_addresses").update({is_default:false}).eq("customer_id",activeCustomer.id);
+        const {error}=await client.from("customer_addresses").insert({customer_id:activeCustomer.id,label:data.label,contact_name:data.contact_name||activeCustomer.name,phone:data.phone||activeCustomer.phone,address_line1:data.address_line1,address_line2:data.address_line2||null,area:data.area,landmark:data.landmark||null,postal_code:data.postal_code||null,is_default:data.is_default==="on",city:"Pune",district:"Pune",state:"Maharashtra"});
+        if(error)throw error;await openCustomerProfile(activeCustomer.id);activeCustomerTab="addresses";renderCustomerTab();toast("Delivery address added.");
+      }catch(error){toast("Address could not be saved: "+error.message);}
+    });
+  }
+  async function saveCustomerNote(){
+    const note=$("#newCustomerNote").value.trim();if(!note){toast("Enter a note first.");return;}
+    if(!hasPermission("customers.update")){toast("You do not have permission to add notes.");return;}
+    const {error}=await client.from("customer_notes").insert({organization_id:ORG_ID,customer_id:activeCustomer.id,note,created_by:currentUser.id});
+    if(error){toast("Note could not be saved: "+error.message);return;}
+    await openCustomerProfile(activeCustomer.id);activeCustomerTab="notes";renderCustomerTab();toast("Internal note added.");
+  }
+  async function saveCustomerPrice(event){
+    event.preventDefault();const product=$("#customerPriceProduct").value,price=Number($("#customerPriceAmount").value),date=$("#customerPriceFrom").value;
+    if(!product||price<=0||!date)return;
+    try{
+      const {error}=await client.from("customer_product_prices").upsert({customer_id:activeCustomer.id,product_id:product,unit_price:price,valid_from:date},{onConflict:"customer_id,product_id,valid_from"});
+      if(error)throw error;await openCustomerProfile(activeCustomer.id);activeCustomerTab="pricing";renderCustomerTab();toast("Customer-specific price saved.");
+    }catch(error){toast("Price could not be saved: "+error.message);}
+  }
+  function parseCsv(text){
+    const rows=[];let row=[],field="",quoted=false;
+    for(let i=0;i<text.length;i++){const ch=text[i];if(ch==='"'&&quoted&&text[i+1]==='"'){field+='"';i++;}else if(ch==='"'){quoted=!quoted;}else if(ch===","&&!quoted){row.push(field);field="";}else if((ch==="\n"||ch==="\r")&&!quoted){if(ch==="\r"&&text[i+1]==="\n")i++;row.push(field);if(row.some(v=>v.trim()))rows.push(row);row=[];field="";}else field+=ch;}
+    row.push(field);if(row.some(v=>v.trim()))rows.push(row);return rows;
+  }
+  function csvCell(v){return '"'+String(v??"").replace(/"/g,'""')+'"';}
+  function downloadCsv(filename,content){
+    const blob=new Blob(["\ufeff"+content],{type:"text/csv;charset=utf-8;"}),url=URL.createObjectURL(blob),a=document.createElement("a");
+    a.href=url;a.download=filename;a.click();URL.revokeObjectURL(url);
+  }
+  function exportCustomerCsv(){
+    const headers=["Customer ID","Name","Type","Primary Mobile","Alternate Mobile","WhatsApp","Email","Status","Opening Balance","Billing Address","Delivery Address","Area","Landmark","PIN Code","Notes"];
+    const rows=customerRowsCache.map(c=>{const a=(c.customer_addresses||[]).find(x=>x.is_default)||(c.customer_addresses||[])[0]||{};return [c.code,c.name,c.customer_type,c.phone,c.alternate_phone,c.whatsapp_phone,c.email,c.status,c.opening_balance,c.billing_address,a.address_line1,a.area,a.landmark,a.postal_code,c.notes];});
+    downloadCsv("aquanic-customers.csv",[headers,...rows].map(r=>r.map(csvCell).join(",")).join("\r\n"));
+  }
+  async function importCustomerCsv(file){
+    const text=await file.text(),rows=parseCsv(text);if(rows.length<2){toast("CSV has no customer rows.");return;}
+    const headers=rows[0].map(h=>h.trim().toLowerCase().replace(/[^a-z0-9]+/g,"_"));
+    const index=(...names)=>headers.findIndex(h=>names.includes(h));
+    const ix={name:index("name","customer_name","business_name"),phone:index("phone","primary_mobile","mobile"),type:index("type","customer_type"),email:index("email"),address:index("delivery_address","address","address_line1"),area:index("area","locality"),landmark:index("landmark"),status:index("status")};
+    if(ix.name<0||ix.phone<0){toast("CSV must include Name and Primary Mobile columns.");return;}
+    let imported=0,skipped=0;
+    for(const row of rows.slice(1)){
+      const value=k=>ix[k]>=0?(row[ix[k]]||"").trim():"";
+      const name=value("name"),phone=value("phone");
+      if(!name||!validMobile(phone)){skipped++;continue;}
+      const {data:dupes}=await client.from("customers").select("id").eq("organization_id",ORG_ID).eq("phone",phone).limit(1);
+      if(dupes?.length){skipped++;continue;}
+      const {data:c,error}=await client.from("customers").insert({organization_id:ORG_ID,name,phone,customer_type:Object.keys(customerTypes).includes(value("type").toLowerCase())?value("type").toLowerCase():"individual",email:value("email")||null,status:["active","inactive","blocked"].includes(value("status").toLowerCase())?value("status").toLowerCase():"active",created_by:currentUser.id}).select("*").single();
+      if(error){skipped++;continue;}
+      if(value("address")&&value("area")){
+        const {error:addressError}=await client.from("customer_addresses").insert({customer_id:c.id,label:"Primary",address_line1:value("address"),area:value("area"),landmark:value("landmark")||null,phone,contact_name:name,is_default:true,city:"Pune",district:"Pune",state:"Maharashtra"});
+        if(addressError)skipped++;
+      }
+      imported++;
+    }
+    toast("Import complete: "+imported+" added, "+skipped+" skipped.");await loadCustomers();
+  }
+
   async function signOut(){
     if(client?.auth)await client.auth.signOut();
     showLogin("You have been signed out.", "success");
@@ -426,6 +704,22 @@
       showLogin("Authentication could not be initialized: "+(error?.message||"Unknown initialization error"),"error");
     }
   }
+
+
+  // Customer CRM event handlers
+  $("#addCustomer").addEventListener("click",()=>openCustomerEditor());
+  $("#cancelCustomerEdit").addEventListener("click",closeCustomerEditor);
+  $("#cancelCustomerEditBottom").addEventListener("click",closeCustomerEditor);
+  $("#customerForm").addEventListener("submit",saveCustomer);
+  $("#customerSearch").addEventListener("input",renderCustomerRows);
+  $("#customerAreaFilter").addEventListener("change",renderCustomerRows);
+  $("#customerTypeFilter").addEventListener("change",renderCustomerRows);
+  $("#customerStatusFilter").addEventListener("change",renderCustomerRows);
+  $("#backToCustomers").addEventListener("click",()=>{setCustomerView("list");loadCustomers();});
+  $("#editCustomer").addEventListener("click",()=>openCustomerEditor(activeCustomer,activeCustomer._addresses.find(a=>a.is_default)||activeCustomer._addresses[0]||null));
+  $("[data-customer-tab]").forEach(button=>button.addEventListener("click",()=>{activeCustomerTab=button.dataset.customerTab;renderCustomerProfile();}));
+  $("#exportCustomers").addEventListener("click",exportCustomerCsv);
+  $("#importCustomers").addEventListener("change",async e=>{const file=e.target.files?.[0];if(file)await importCustomerCsv(file);e.target.value="";});
 
   $("#loginForm").addEventListener("submit",async event=>{
     event.preventDefault();
