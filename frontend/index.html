@@ -64,7 +64,8 @@
       <a class="brand" href="#foundation"><span class="brand-mark">◉</span><span><strong>fieldflow</strong><small>AQUANIC WORKSPACE</small></span></a>
       <div class="workspace-switch"><span class="workspace-avatar">A</span><span><b id="sideOrgName">Aquanic</b><small>Organization workspace</small></span></div>
       <div class="nav-caption">FOUNDATION</div>
-      <button class="foundation-nav active" data-panel="overview"><span>▦</span> Workspace overview</button>
+      <button id="dashboardNav" class="foundation-nav active" data-panel="dashboard"><span>▥</span> Business dashboard</button>
+      <button class="foundation-nav" data-panel="overview"><span>▦</span> Foundation overview</button>
       <button class="foundation-nav" data-panel="profile"><span>♙</span> My profile</button>
       <button class="foundation-nav" data-panel="team"><span>♧</span> Team & access</button>
       <div class="foundation-sidebar-bottom"><div class="foundation-user"><div id="sideAvatar" class="profile-avatar">A</div><div class="profile-meta"><b id="sideUserName">Team member</b><small id="sideUserRole">Member</small></div></div><button id="logoutButton" class="button button-light foundation-logout">Sign out ↗</button></div>
@@ -72,6 +73,78 @@
     <section class="foundation-main">
       <header class="foundation-topbar"><div><span class="eyebrow">AQUANIC WORKSPACE</span><h1 id="panelTitle">Workspace overview</h1></div><div class="foundation-top-actions"><span id="sessionStatus" class="foundation-status"><i></i> Session active</span><button id="topLogout" class="button button-light">Sign out</button></div></header>
       <div id="workspaceAlert" class="foundation-alert" hidden></div>
+      <section id="dashboardPanel" class="foundation-panel" hidden>
+        <div class="dashboard-welcome">
+          <div><span class="eyebrow">AQUANIC / MODULE 02</span><h2>Business at a glance.</h2><p>Live performance from your Aquanic workspace records.</p></div>
+          <div class="dashboard-controls">
+            <div class="dashboard-presets" role="group" aria-label="Dashboard date range">
+              <button type="button" class="dashboard-range active" data-range="today">Today</button>
+              <button type="button" class="dashboard-range" data-range="yesterday">Yesterday</button>
+              <button type="button" class="dashboard-range" data-range="week">This week</button>
+              <button type="button" class="dashboard-range" data-range="month">This month</button>
+              <button type="button" class="dashboard-range" data-range="custom">Custom</button>
+            </div>
+            <div id="dashboardCustomRange" class="dashboard-custom-range" hidden>
+              <label>From <input id="dashboardStartDate" type="date"></label>
+              <label>To <input id="dashboardEndDate" type="date"></label>
+              <button id="applyDashboardRange" type="button" class="button button-primary">Apply</button>
+            </div>
+            <div class="dashboard-meta"><span id="dashboardDateLabel">Today</span><span class="dashboard-live"><i></i> Live updates</span><button id="refreshDashboard" type="button" class="button button-light">↻ Refresh</button></div>
+          </div>
+        </div>
+        <div id="dashboardError" class="dashboard-error" hidden></div>
+        <div class="dashboard-kpis">
+          <article class="dashboard-kpi" data-kpi-permission="orders"><span>Total sales</span><strong id="kpiSales">—</strong><small>Confirmed and fulfilled orders</small></article>
+          <article class="dashboard-kpi" data-kpi-permission="orders"><span>Total orders</span><strong id="kpiOrders">—</strong><small>Orders placed in this period</small></article>
+          <article class="dashboard-kpi" data-kpi-permission="customers"><span>Total customers</span><strong id="kpiCustomers">—</strong><small>Customers added in this period</small></article>
+          <article class="dashboard-kpi" data-kpi-permission="customers"><span>Active customers</span><strong id="kpiActiveCustomers">—</strong><small>Active customers added in this period</small></article>
+          <article class="dashboard-kpi" data-kpi-permission="delivery"><span>Pending deliveries</span><strong id="kpiDeliveries">—</strong><small>Stops not yet completed</small></article>
+          <article class="dashboard-kpi" data-kpi-permission="payments"><span>Total collections</span><strong id="kpiCollections">—</strong><small>Customer payments received</small></article>
+          <article class="dashboard-kpi" data-kpi-permission="outstanding"><span>Outstanding payments</span><strong id="kpiOutstanding">—</strong><small>Unpaid balance on period orders</small></article>
+          <article class="dashboard-kpi" data-kpi-permission="accounts"><span>Total expenses</span><strong id="kpiExpenses">—</strong><small>Expenses recorded in this period</small></article>
+        </div>
+        <div class="dashboard-grid">
+          <article class="dashboard-card dashboard-sales-card" data-section-permission="orders">
+            <div class="dashboard-card-head"><div><h3>Sales overview</h3><p>Daily sales value for the selected period</p></div><span class="dashboard-card-tag">INR</span></div>
+            <div id="salesChart" class="dashboard-sales-chart"><div class="dashboard-empty">No sales records for this period.</div></div>
+          </article>
+          <article class="dashboard-card" data-section-permission="orders">
+            <div class="dashboard-card-head"><div><h3>Orders by status</h3><p>Distribution of orders in this period</p></div></div>
+            <div id="ordersStatusChart" class="dashboard-status-list"><div class="dashboard-empty">No orders for this period.</div></div>
+          </article>
+        </div>
+        <div class="dashboard-grid dashboard-grid-equal">
+          <article class="dashboard-card dashboard-table-card" data-section-permission="orders">
+            <div class="dashboard-card-head"><div><h3>Recent orders</h3><p>Latest orders within this date range</p></div></div>
+            <div id="dashboardRecentOrders" class="dashboard-table-wrap"><div class="dashboard-empty">No orders found.</div></div>
+          </article>
+          <article class="dashboard-card dashboard-table-card" data-section-permission="payments">
+            <div class="dashboard-card-head"><div><h3>Recent payments</h3><p>Latest customer collections</p></div></div>
+            <div id="dashboardRecentPayments" class="dashboard-table-wrap"><div class="dashboard-empty">No payments found.</div></div>
+          </article>
+        </div>
+        <div class="dashboard-grid dashboard-grid-equal">
+          <article class="dashboard-card" data-section-permission="delivery">
+            <div class="dashboard-card-head"><div><h3>Pending delivery summary</h3><p>Delivery runs and remaining stops</p></div></div>
+            <div id="dashboardDeliverySummary" class="dashboard-list"><div class="dashboard-empty">No delivery runs found.</div></div>
+          </article>
+          <article class="dashboard-card" data-section-permission="customers-orders">
+            <div class="dashboard-card-head"><div><h3>Top customers</h3><p>Ranked by sales value</p></div></div>
+            <div id="dashboardTopCustomers" class="dashboard-list"><div class="dashboard-empty">No customer sales found.</div></div>
+          </article>
+        </div>
+        <div class="dashboard-grid dashboard-grid-equal">
+          <article class="dashboard-card" data-section-permission="products">
+            <div class="dashboard-card-head"><div><h3>Product sales summary</h3><p>Best-selling products in this period</p></div></div>
+            <div id="dashboardProductSales" class="dashboard-list"><div class="dashboard-empty">No product sales found.</div></div>
+          </article>
+          <article class="dashboard-card" data-section-permission="activity">
+            <div class="dashboard-card-head"><div><h3>Recent business activity</h3><p>Latest recorded workspace events</p></div></div>
+            <div id="dashboardActivity" class="dashboard-activity"><div class="dashboard-empty">No activity recorded.</div></div>
+          </article>
+        </div>
+        <p class="dashboard-footnote">Figures are calculated from saved Aquanic records. Empty periods display zero or an empty state; no sample business figures are used.</p>
+      </section>
       <section id="overviewPanel" class="foundation-panel">
         <div class="foundation-welcome"><div><span class="eyebrow">FOUNDATION / MODULE 01</span><h2>Workspace access is ready.</h2><p>Authentication, organization membership and role-based permissions are active for this account.</p></div><div class="foundation-check">✓</div></div>
         <div class="foundation-metric-grid">
