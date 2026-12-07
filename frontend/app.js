@@ -158,8 +158,7 @@
     if(!active){const first=$(".nav-item:not([hidden])");if(first)first.click();}
   }
   const authScreen=$("#authScreen");
-  $("#previewEntry").hidden=!config.previewMode;
-  $("#previewEntry").addEventListener("click",()=>{authScreen.classList.add("auth-hidden");notify("Preview workspace opened. Sample records are not saved.");});
+  // The preview-entry control was removed from the login UI; do not bind to a missing element.
   async function loadDashboardData(){
     if(!supabaseClient)return;
     const {data,error}=await supabaseClient.rpc("fieldflow_dashboard_summary");
