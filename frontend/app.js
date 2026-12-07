@@ -726,6 +726,7 @@
   function orderStatusPill(status){return '<span class="foundation-pill '+(status==="confirmed"||status==="delivered"?"active":status==="cancelled"?"inactive":"pending")+'">'+escapeHtml(orderStatuses[status]||status||"—")+'</span>';}
   async function loadOrders(){
     if(!client||!hasPermission("orders.view"))return;
+    $("#newOrder").hidden=!hasPermission("orders.create");
     const body=$("#orderRows");body.innerHTML='<tr><td colspan="8">Loading orders…</td></tr>';
     try{
       const {data,error}=await client.from("orders").select("id,order_number,customer_id,status,payment_status,ordered_at,delivery_date,grand_total,assigned_to,customers(name,phone)").eq("organization_id",ORG_ID).order("ordered_at",{ascending:false}).limit(500);
@@ -872,7 +873,7 @@
       activeOrder=data;
       const [historyResult,assignedResult]=await Promise.all([
         client.from("order_status_history").select("id,from_status,to_status,note,changed_at,changed_by").eq("order_id",id).order("changed_at",{ascending:true}),
-        data.assigned_to?client.from("profiles").select("id,full_name").eq("id",data.assigned_to).maybeSingle():Promise.resolve({data:null,error:null})
+        data.assigned_to?client.from("profiles").select("id,full_name,status").eq("id",data.assigned_to).maybeSingle():Promise.resolve({data:null,error:null})
       ]);
       if(historyResult.error)throw historyResult.error;
       if(assignedResult.error)throw assignedResult.error;
@@ -881,7 +882,7 @@
     }catch(error){orderNotice("Could not open order: "+error.message,true);setOrderView("list");}
   }
   async function loadOrderStaff(){
-    const {data,error}=await client.from("organization_members").select("user_id,role,profiles(full_name)").eq("organization_id",ORG_ID).eq("active",true).order("role");
+    const {data,error}=await client.from("organization_members").select("user_id,role,profiles(full_name,status)").eq("organization_id",ORG_ID).eq("active",true).order("role");
     if(error)throw error;
     return data||[];
   }
