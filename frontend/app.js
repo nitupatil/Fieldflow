@@ -121,7 +121,7 @@
   }
   function setDashboardPreset(preset){
     dashboardPreset=preset;
-    $(".dashboard-range").forEach(button=>button.classList.toggle("active",button.dataset.range===preset));
+    $$(".dashboard-range").forEach(button=>button.classList.toggle("active",button.dataset.range===preset));
     $("#dashboardCustomRange").hidden=preset!=="custom";
     if(preset!=="custom"){
       const range=dashboardRange(preset);
@@ -139,8 +139,8 @@
   function statusClass(value){return String(value||"unknown").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"unknown";}
   function renderDashboard(payload){
     const permissions=payload.permissions||{},k=payload.kpis||{};
-    $("[data-kpi-permission]").forEach(node=>node.hidden=!permissions[node.dataset.kpiPermission]);
-    $("[data-section-permission]").forEach(node=>{
+    $$("[data-kpi-permission]").forEach(node=>node.hidden=!permissions[node.dataset.kpiPermission]);
+    $$("[data-section-permission]").forEach(node=>{
       const key=node.dataset.sectionPermission;
       node.hidden=key==="customers-orders"?!(permissions.customers&&permissions.orders):!permissions[key];
     });
@@ -477,10 +477,10 @@
     finally{button.disabled=false;}
   });
   $$(".foundation-nav").forEach(button=>button.addEventListener("click",()=>setPanel(button.dataset.panel)));
-  $(".dashboard-range").forEach(button=>button.addEventListener("click",()=>setDashboardPreset(button.dataset.range)));
+  $$(".dashboard-range").forEach(button=>button.addEventListener("click",()=>setDashboardPreset(button.dataset.range)));
   $("#applyDashboardRange").addEventListener("click",()=>{
     dashboardPreset="custom";
-    $(".dashboard-range").forEach(button=>button.classList.toggle("active",button.dataset.range==="custom"));
+    $$(".dashboard-range").forEach(button=>button.classList.toggle("active",button.dataset.range==="custom"));
     loadDashboard();
   });
   $("#refreshDashboard").addEventListener("click",loadDashboard);
