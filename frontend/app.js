@@ -90,7 +90,7 @@
     try{
       await loadWorkspaceContext(session.user);
     }catch(error){
-      await client.auth.signOut({scope:"local"});
+      if(client?.auth)await client.auth.signOut({scope:"local"});
       showDenied(error.message);
     }
   }
@@ -244,6 +244,7 @@
   function hasPermission(code){return currentMember?.role==="admin"||currentPermissions.includes(code);}
   function canManageTeam(){return hasPermission("staff.view")||hasPermission("staff.create")||hasPermission("staff.update")||hasPermission("staff.permissions");}
   async function callStaffAdmin(action,payload={}){
+    if(!client)throw new Error("Authentication client is unavailable. Refresh Fieldflow and sign in again.");
     const {data,error}=await client.functions.invoke("fieldflow-admin",{body:{action,...payload}});
     if(error){
       let message=error.message||"Staff administration request failed.";
@@ -255,6 +256,7 @@
   }
   async function loadTeam(){
     const body=$("#teamRows"),matrix=$("#rolePermissionEditor"),notice=$("#teamNotice");
+    if(!client){body.innerHTML='<tr><td colspan="5">Authentication is not ready. Refresh Fieldflow and sign in again.</td></tr>';return;}
     body.innerHTML='<tr><td colspan="5">Loading team members…</td></tr>';
     notice.hidden=true;
     $("#inviteStaffToggle").hidden=!hasPermission("staff.create");
@@ -350,14 +352,42 @@
     return String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
   }
   async function signOut(){
-    if(client)await client.auth.signOut();
+    if(client?.auth)await client.auth.signOut();
     showLogin("You have been signed out.", "success");
   }
 
-  async function init(){
-    if(!window.supabase?.createClient||!cfg.supabaseUrl||!cfg.supabaseAnonKey){
-      showLogin("The authentication service could not be initialized. Check the Supabase configuration and refresh.","error");return;
+  async function loadSupabaseLibrary(){
+    if(window.supabase?.createClient)return window.supabase;
+    const urls=[
+      "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2",
+      "https://unpkg.com/@supabase/supabase-js@2"
+    ];
+    for(const url of urls){
+      try{
+        await new Promise((resolve,reject)=>{
+          const script=document.createElement("script");
+          script.src=url;script.async=true;
+          script.onload=resolve;script.onerror=()=>reject(new Error("Could not load "+url));
+          document.head.appendChild(script);
+        });
+        if(window.supabase?.createClient)return window.supabase;
+      }catch(error){console.warn("Supabase library load attempt failed:",error.message);}
     }
+    throw new Error("The Supabase JavaScript library could not be loaded. Check your internet connection or browser content blockers, then refresh.");
+  }
+  function requireClient(messageNode){
+    if(client?.auth)return true;
+    const message="Authentication is not ready. Refresh the page; if this continues, check whether your browser or network is blocking the Supabase library.";
+    if(messageNode)showMessage(messageNode,message,"error");
+    else toast(message);
+    return false;
+  }
+  async function init(){
+    if(!cfg.supabaseUrl||!cfg.supabaseAnonKey){
+      showLogin("Supabase configuration is missing. Check frontend/config.js and refresh.","error");return;
+    }
+    try{await loadSupabaseLibrary();}
+    catch(error){showLogin(error.message,"error");return;}
     client=window.supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey,{
       auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:"pkce"}
     });
@@ -379,6 +409,7 @@
   $("#loginForm").addEventListener("submit",async event=>{
     event.preventDefault();
     const button=$("#loginForm button[type=submit]"),message=$("#loginMessage");
+    if(!requireClient(message))return;
     button.disabled=true;button.querySelector("span").textContent="Signing in…";
     try{
       const {data,error}=await client.auth.signInWithPassword({email:$("#loginEmail").value.trim(),password:$("#loginPassword").value});
@@ -397,7 +428,7 @@
   });
   $("#backToLogin").addEventListener("click",()=>setAuthView("login"));
   $("#forgotForm").addEventListener("submit",async event=>{
-    event.preventDefault();const button=$("#forgotForm button[type=submit]");button.disabled=true;
+    event.preventDefault();const button=$("#forgotForm button[type=submit]");if(!requireClient($("#forgotMessage")))return;button.disabled=true;
     try{
       const {error}=await client.auth.resetPasswordForEmail($("#forgotEmail").value.trim(),{redirectTo:window.location.origin+window.location.pathname});
       if(error)throw error;
@@ -409,7 +440,7 @@
     event.preventDefault();const password=$("#newPassword").value,confirm=$("#confirmPassword").value;
     if(password.length<8){showMessage($("#recoveryMessage"),"Use at least 8 characters.","error");return;}
     if(password!==confirm){showMessage($("#recoveryMessage"),"The passwords do not match.","error");return;}
-    const button=$("#recoveryForm button[type=submit]");button.disabled=true;
+    const button=$("#recoveryForm button[type=submit]");if(!requireClient($("#recoveryMessage")))return;button.disabled=true;
     try{
       const {error}=await client.auth.updateUser({password});if(error)throw error;
       recoveryMode=false;showMessage($("#loginMessage"),"Password updated. Sign in with your new password.","success");await client.auth.signOut();
@@ -417,7 +448,7 @@
     finally{button.disabled=false;}
   });
   $("#profileForm").addEventListener("submit",async event=>{
-    event.preventDefault();const button=$("#profileForm button[type=submit]");button.disabled=true;
+    event.preventDefault();const button=$("#profileForm button[type=submit]");if(!requireClient($("#profileMessage")))return;button.disabled=true;
     try{
       const {data,error}=await client.from("profiles").update({full_name:$("#profileName").value.trim(),phone:$("#profilePhone").value.trim()||null}).eq("id",currentUser.id).select("id,full_name,phone,status").single();
       if(error)throw error;currentProfile=data;showWorkspace();showMessage($("#profileMessage"),"Your profile has been updated.","success");
