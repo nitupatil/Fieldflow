@@ -69,6 +69,7 @@
       <button class="foundation-nav" data-panel="profile"><span>♙</span> My profile</button>
       <button class="foundation-nav" data-panel="team"><span>♧</span> Team & access</button>
       <button id="customersNav" class="foundation-nav" data-panel="customers" hidden><span>♙</span> Customers</button>
+      <button id="ordersNav" class="foundation-nav" data-panel="orders" hidden><span>▤</span> Orders & sales</button>
       <div class="foundation-sidebar-bottom"><div class="foundation-user"><div id="sideAvatar" class="profile-avatar">A</div><div class="profile-meta"><b id="sideUserName">Team member</b><small id="sideUserRole">Member</small></div></div><button id="logoutButton" class="button button-light foundation-logout">Sign out ↗</button></div>
     </aside>
     <section class="foundation-main">
@@ -236,6 +237,42 @@
           <div id="customerTabContent" class="crm-tab-content"></div>
         </section>
       </section>
+      
+      <section id="ordersPanel" class="foundation-panel" hidden>
+        <div id="ordersListView">
+          <div class="crm-heading"><div><span class="eyebrow">MODULE 04 / AQUANIC SALES</span><h2>Orders, from request to confirmation.</h2><p>Create sales orders, apply customer pricing and reserve warehouse stock when confirmed.</p></div><div class="crm-heading-actions"><button id="refreshOrders" class="button button-light" type="button">↻ Refresh</button><button id="newOrder" class="button button-primary" type="button">+ Create order</button></div></div>
+          <div class="crm-summary orders-summary"><article><span>Total orders</span><strong id="ordersTotal">—</strong></article><article><span>Awaiting confirmation</span><strong id="ordersDraft">—</strong></article><article><span>Confirmed value</span><strong id="ordersConfirmedValue">—</strong></article></div>
+          <div class="crm-toolbar orders-toolbar"><input id="orderSearch" class="foundation-input" type="search" placeholder="Search order number, customer or mobile…"><select id="orderStatusFilter" class="foundation-select"><option value="">All statuses</option><option value="draft">Draft</option><option value="confirmed">Confirmed</option><option value="partially_dispatched">Partially dispatched</option><option value="dispatched">Dispatched</option><option value="delivered">Delivered</option><option value="cancelled">Cancelled</option></select><input id="orderFromDate" class="foundation-input" type="date" aria-label="From date"><input id="orderToDate" class="foundation-input" type="date" aria-label="To date"></div>
+          <div id="ordersNotice" class="foundation-notice" hidden></div>
+          <div class="foundation-card crm-table-card"><div class="foundation-table-wrap"><table class="foundation-table crm-table orders-table"><thead><tr><th>ORDER</th><th>CUSTOMER</th><th>ORDER DATE</th><th>DELIVERY</th><th>STATUS</th><th>PAYMENT</th><th>TOTAL</th><th></th></tr></thead><tbody id="orderRows"><tr><td colspan="8">Loading orders…</td></tr></tbody></table></div></div>
+        </div>
+
+        <section id="orderEditor" class="foundation-card crm-editor" hidden>
+          <div class="foundation-card-head"><div><span class="eyebrow">SALES ORDER</span><h3 id="orderEditorTitle">Create order</h3><p>Prices are loaded from the customer's active pricing or the product price list.</p></div><button id="cancelOrderEdit" type="button" class="button button-light">← Back</button></div>
+          <form id="orderForm" class="crm-form">
+            <div class="crm-form-section"><h4>Customer & delivery</h4><div class="crm-form-grid">
+              <div class="form-field"><label for="orderCustomer">CUSTOMER *</label><select id="orderCustomer" class="foundation-select" required><option value="">Select customer</option></select></div>
+              <div class="form-field"><label for="orderAddress">DELIVERY ADDRESS</label><select id="orderAddress" class="foundation-select"><option value="">Select delivery address</option></select></div>
+              <div class="form-field"><label for="orderDeliveryDate">DELIVERY DATE</label><input id="orderDeliveryDate" class="foundation-input" type="date"></div>
+              <div class="form-field"><label for="orderSource">ORDER SOURCE</label><select id="orderSource" class="foundation-select"><option value="admin">Admin / Office</option><option value="whatsapp">WhatsApp</option><option value="phone">Phone call</option><option value="walk_in">Walk-in</option><option value="other">Other</option></select></div>
+              <div class="form-field crm-span-2"><label for="orderCustomerNote">CUSTOMER INSTRUCTIONS</label><textarea id="orderCustomerNote" class="foundation-input" rows="2" maxlength="1000" placeholder="Delivery instructions or customer request"></textarea></div>
+              <div class="form-field crm-span-2"><label for="orderInternalNote">INTERNAL NOTE</label><textarea id="orderInternalNote" class="foundation-input" rows="2" maxlength="1000" placeholder="Internal note for Aquanic team"></textarea></div>
+            </div></div>
+            <div class="crm-form-section"><div class="crm-tab-toolbar"><h4>Products & quantities</h4><button id="addOrderLine" class="button button-light" type="button">+ Add product</button></div><div class="orders-lines-head"><span>PRODUCT</span><span>QTY</span><span>UNIT PRICE</span><span>DISCOUNT</span><span>LINE TOTAL</span><span></span></div><div id="orderLines" class="orders-lines"></div><p id="orderPriceHint" class="crm-muted">Select a customer and products to calculate the order.</p></div>
+            <div class="orders-total-panel"><div><span>Subtotal</span><strong id="orderSubtotal">₹0.00</strong></div><div><span>Discount</span><strong id="orderDiscount">₹0.00</strong></div><div class="orders-grand-total"><span>Order total</span><strong id="orderGrandTotal">₹0.00</strong></div><small>Tax is currently 0% because GST rates have not yet been configured in the product master. Do not treat this order copy as a GST tax invoice.</small></div>
+            <p id="orderFormMessage" class="auth-message" role="status"></p><div class="crm-form-actions"><button id="saveOrder" class="button button-primary" type="submit">Save draft order</button><button class="button button-light" type="button" id="cancelOrderEditBottom">Cancel</button></div>
+          </form>
+        </section>
+
+        <section id="orderDetailView" class="foundation-card crm-profile" hidden>
+          <div class="crm-profile-head"><button id="backToOrders" class="button button-light" type="button">← All orders</button><div class="crm-profile-actions"><button id="printOrder" class="button button-light" type="button">Print order</button><button id="editOrder" class="button button-light" type="button">Edit draft</button><button id="confirmOrder" class="button button-primary" type="button">Confirm & reserve stock</button><button id="cancelOrder" class="button button-danger" type="button">Cancel order</button></div></div>
+          <div id="orderDetailHeader" class="orders-detail-header"></div>
+          <div id="orderDetailMetrics" class="crm-profile-metrics"></div>
+          <div class="orders-detail-grid"><article><h4>Customer & delivery</h4><div id="orderDetailCustomer"></div></article><article><h4>Assignment</h4><div id="orderAssignment"></div></article></div>
+          <div class="crm-tab-content"><h4>Order items</h4><div id="orderDetailItems"></div><h4 class="orders-history-heading">Status timeline</h4><div id="orderStatusTimeline" class="orders-timeline"></div></div>
+        </section>
+      </section>
+
       <footer class="foundation-footer"><span>Fieldflow · Aquanic</span><span>Module 01 — Foundation</span></footer>
     </section>
   </div>
