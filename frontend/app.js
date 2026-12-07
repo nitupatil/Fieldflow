@@ -121,7 +121,7 @@
       const profiles=new Map((profilesResult.data||[]).map(p=>[p.id,p]));
       const roleMap={};
       (rolesResult.data||[]).forEach(row=>(roleMap[row.role]||(roleMap[row.role]=[])).push(row.permission_code));
-      const roleOrder=["admin","manager","sales","delivery_manager","delivery_staff","inventory_manager","accountant","viewer"];
+      const roleOrder=["admin","manager","sales","delivery_manager","delivery_staff","inventory_manager","accountant","viewer","accounts","delivery","order_manager"];
       const availableRoles=roleOrder.filter(role=>Object.prototype.hasOwnProperty.call(roleMap,role));
       const members=membersResult.data||[];
       body.innerHTML=members.map(member=>{
