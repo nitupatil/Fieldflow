@@ -149,3 +149,32 @@
 
 /* Ensure HTML hidden state wins over component display declarations. */
 .auth-screen[hidden],.foundation-workspace[hidden],.foundation-panel[hidden],.foundation-denied[hidden]{display:none!important}
+
+/* Staff invitation and editable role-permission controls */
+.foundation-team-actions{display:flex;gap:8px;align-items:center}
+.foundation-invite-form{background:#f8f8fd;border:1px solid #e8e7f5;border-radius:12px;padding:17px;margin:0 0 17px}
+.foundation-invite-heading{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px}
+.foundation-invite-heading h4{font:800 13px Manrope;color:#2e3952;margin:0 0 4px}
+.foundation-invite-heading p{font-size:10px;color:#8791a4;margin:0}
+.foundation-invite-grid{display:grid;grid-template-columns:1.1fr 1.3fr 1fr auto;align-items:end;gap:11px}
+.foundation-invite-grid .form-field label,.foundation-permission-toolbar label{display:block;font-size:8px;font-weight:800;color:#737f94;margin-bottom:6px;letter-spacing:.7px}
+.foundation-role-select{width:100%;height:44px}
+.foundation-invite-grid .button{height:44px;white-space:nowrap}
+.foundation-permission-toolbar{display:flex;align-items:end;justify-content:space-between;gap:15px;margin:0 0 15px}
+.foundation-permission-toolbar .form-field{width:min(320px,100%)}
+.foundation-permission-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.foundation-permission-group{border:1px solid #edf0f5;border-radius:10px;padding:13px;min-width:0}
+.foundation-permission-group h4{font:800 11px Manrope;color:#46516a;text-transform:capitalize;margin:0 0 10px}
+.foundation-permission-group>div{display:grid;gap:7px}
+.foundation-permission-item{display:flex;align-items:flex-start;gap:9px;padding:8px;border-radius:7px;background:#fafbfe;cursor:pointer}
+.foundation-permission-item input{margin:2px 0 0;accent-color:#6b5cdb}
+.foundation-permission-item span{display:block;min-width:0}
+.foundation-permission-item b,.foundation-permission-item small{display:block}
+.foundation-permission-item b{font-size:9px;color:#46516a}
+.foundation-permission-item small{font-size:8px;color:#9aa3b3;margin-top:3px;overflow-wrap:anywhere}
+.foundation-permission-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:17px}
+.foundation-permission-footer .auth-message{margin:0}
+.foundation-permission-footer .button{white-space:nowrap}
+.foundation-table td .foundation-select{max-width:155px}
+@media(max-width:900px){.foundation-invite-grid{grid-template-columns:1fr 1fr}.foundation-permission-grid{grid-template-columns:1fr}}
+@media(max-width:600px){.foundation-team-actions{flex-wrap:wrap}.foundation-invite-grid{grid-template-columns:1fr}.foundation-invite-grid .button{width:100%}.foundation-permission-toolbar{align-items:flex-start;flex-direction:column}.foundation-permission-footer{align-items:flex-start;flex-direction:column}.foundation-permission-footer .button{width:100%}}
