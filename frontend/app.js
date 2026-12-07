@@ -79,7 +79,9 @@
     const orgName=orgResult.data.name||"Aquanic";
     $("#sideOrgName").textContent=orgName;$("#overviewOrg").textContent=orgName;
     if(location.hash && location.hash!=="#foundation") location.hash="#foundation";
-    setPanel("overview");
+    $("#dashboardNav").hidden=!hasPermission("dashboard.view");
+    setPanel(hasPermission("dashboard.view")?"dashboard":"overview");
+    setupDashboardRealtime();
   }
   async function handleSession(session){
     if(!session){currentUser=null;currentMember=null;currentProfile=null;currentPermissions=[];showLogin();return;}
@@ -91,13 +93,147 @@
     }
   }
   function setPanel(name){
-    const panels={overview:"#overviewPanel",profile:"#profilePanel",team:"#teamPanel"};
+    const panels={dashboard:"#dashboardPanel",overview:"#overviewPanel",profile:"#profilePanel",team:"#teamPanel"};
     if(!panels[name])name="overview";
+    if(name==="dashboard"&&!hasPermission("dashboard.view"))name="overview";
     Object.entries(panels).forEach(([key,selector])=>$(selector).hidden=key!==name);
     $$(".foundation-nav").forEach(button=>button.classList.toggle("active",button.dataset.panel===name));
-    $("#panelTitle").textContent={overview:"Workspace overview",profile:"My profile",team:"Team & access"}[name];
+    $("#panelTitle").textContent={dashboard:"Business dashboard",overview:"Foundation overview",profile:"My profile",team:"Team & access"}[name];
+    if(name==="dashboard")loadDashboard();
     if(name==="team")loadTeam();
   }
+
+  let dashboardPayload=null, dashboardPreset="today", dashboardChannel=null, dashboardRefreshTimer=null, dashboardActive=false;
+  const dashboardCurrency=new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:2});
+  function localISODate(date){
+    const y=date.getFullYear(),m=String(date.getMonth()+1).padStart(2,"0"),d=String(date.getDate()).padStart(2,"0");
+    return y+"-"+m+"-"+d;
+  }
+  function dashboardRange(preset){
+    const now=new Date(),today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+    let start=new Date(today),end=new Date(today);
+    if(preset==="yesterday"){start.setDate(start.getDate()-1);end=new Date(start);}
+    else if(preset==="week"){start.setDate(start.getDate()-((start.getDay()+6)%7));}
+    else if(preset==="month"){start.setDate(1);}
+    return {start:localISODate(start),end:localISODate(end)};
+  }
+  function setDashboardPreset(preset){
+    dashboardPreset=preset;
+    $(".dashboard-range").forEach(button=>button.classList.toggle("active",button.dataset.range===preset));
+    $("#dashboardCustomRange").hidden=preset!=="custom";
+    if(preset!=="custom"){
+      const range=dashboardRange(preset);
+      $("#dashboardStartDate").value=range.start;$("#dashboardEndDate").value=range.end;
+      loadDashboard();
+    }
+  }
+  function dashboardEmpty(message){return '<div class="dashboard-empty">'+escapeHtml(message)+'</div>';}
+  function formatDashboardMoney(value){return dashboardCurrency.format(Number(value)||0);}
+  function formatDashboardDate(value,options={day:"2-digit",month:"short"}){
+    if(!value)return "—";
+    const date=new Date(value);
+    return Number.isNaN(date.getTime())?"—":new Intl.DateTimeFormat("en-IN",options).format(date);
+  }
+  function statusClass(value){return String(value||"unknown").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"unknown";}
+  function renderDashboard(payload){
+    const permissions=payload.permissions||{},k=payload.kpis||{};
+    $("[data-kpi-permission]").forEach(node=>node.hidden=!permissions[node.dataset.kpiPermission]);
+    $("[data-section-permission]").forEach(node=>{
+      const key=node.dataset.sectionPermission;
+      node.hidden=key==="customers-orders"?!(permissions.customers&&permissions.orders):!permissions[key];
+    });
+    const values={Sales:k.total_sales,Orders:k.total_orders,Customers:k.total_customers,ActiveCustomers:k.active_customers,Deliveries:k.pending_deliveries,Collections:k.total_collections,Outstanding:k.outstanding_payments,Expenses:k.total_expenses};
+    const mapping={Sales:"kpiSales",Orders:"kpiOrders",Customers:"kpiCustomers",ActiveCustomers:"kpiActiveCustomers",Deliveries:"kpiDeliveries",Collections:"kpiCollections",Outstanding:"kpiOutstanding",Expenses:"kpiExpenses"};
+    Object.keys(mapping).forEach(key=>{
+      const node=$("#"+mapping[key]),value=values[key];
+      node.textContent=value===null||value===undefined?"—":(["Sales","Collections","Outstanding","Expenses"].includes(key)?formatDashboardMoney(value):Number(value).toLocaleString("en-IN"));
+    });
+    renderSalesChart(payload.sales_overview||[]);
+    renderOrderStatuses(payload.orders_by_status||[]);
+    renderRecentOrders(payload.recent_orders||[]);
+    renderRecentPayments(payload.recent_payments||[]);
+    renderDeliverySummary(payload.pending_delivery_summary||[]);
+    renderTopCustomers(payload.top_customers||[]);
+    renderProductSales(payload.product_sales||[]);
+    renderDashboardActivity(payload.recent_activity||[]);
+    $("#dashboardDateLabel").textContent=formatDashboardDate(payload.start_date,{day:"2-digit",month:"short",year:"numeric"})+" – "+formatDashboardDate(payload.end_date,{day:"2-digit",month:"short",year:"numeric"});
+    $("#dashboardError").hidden=true;
+  }
+  function renderSalesChart(rows){
+    const node=$("#salesChart");
+    if(!rows.length||!rows.some(x=>Number(x.sales)>0)){node.innerHTML=dashboardEmpty("No sales records for this period.");return;}
+    const max=Math.max(...rows.map(x=>Number(x.sales)||0),1);
+    const labelEvery=Math.max(1,Math.ceil(rows.length/8));
+    node.innerHTML='<div class="dashboard-bars">'+rows.map((row,index)=>{
+      const height=Math.max(2,Math.round((Number(row.sales)||0)/max*100));
+      return '<div class="dashboard-bar-column" title="'+escapeHtml(row.date)+' · '+escapeHtml(formatDashboardMoney(row.sales))+'"><div class="dashboard-bar-track"><i style="height:'+height+'%"></i></div><small>'+(index%labelEvery===0?escapeHtml(formatDashboardDate(row.date,{day:"2-digit",month:"short"})):"")+'</small></div>';
+    }).join("")+'</div><div class="dashboard-chart-total"><span>Sales in selected period</span><strong>'+formatDashboardMoney(rows.reduce((sum,row)=>sum+(Number(row.sales)||0),0))+'</strong></div>';
+  }
+  function renderOrderStatuses(rows){
+    const node=$("#ordersStatusChart"),total=rows.reduce((sum,row)=>sum+Number(row.count||0),0);
+    if(!total){node.innerHTML=dashboardEmpty("No orders for this period.");return;}
+    node.innerHTML=rows.map(row=>'<div class="dashboard-status-row"><div><span>'+escapeHtml(roleLabel(row.status))+'</span><b>'+Number(row.count).toLocaleString("en-IN")+'</b></div><div class="dashboard-progress"><i style="width:'+Math.max(0,Math.min(100,Number(row.count)/total*100))+'%"></i></div></div>').join("");
+  }
+  function renderRecentOrders(rows){
+    const node=$("#dashboardRecentOrders");
+    if(!rows.length){node.innerHTML=dashboardEmpty("No orders found for this period.");return;}
+    node.innerHTML='<table class="dashboard-table"><thead><tr><th>ORDER</th><th>CUSTOMER</th><th>STATUS</th><th>AMOUNT</th></tr></thead><tbody>'+rows.map(row=>'<tr><td><b>'+escapeHtml(row.order_number||"—")+'</b><small>'+escapeHtml(formatDashboardDate(row.ordered_at,{day:"2-digit",month:"short",year:"numeric"}))+'</small></td><td>'+escapeHtml(row.customer_name||"Walk-in")+'</td><td><span class="dashboard-status-pill '+statusClass(row.status)+'">'+escapeHtml(roleLabel(row.status))+'</span></td><td><b>'+formatDashboardMoney(row.grand_total)+'</b></td></tr>').join("")+'</tbody></table>';
+  }
+  function renderRecentPayments(rows){
+    const node=$("#dashboardRecentPayments");
+    if(!rows.length){node.innerHTML=dashboardEmpty("No customer payments found for this period.");return;}
+    node.innerHTML='<table class="dashboard-table"><thead><tr><th>RECEIPT</th><th>CUSTOMER</th><th>METHOD</th><th>AMOUNT</th></tr></thead><tbody>'+rows.map(row=>'<tr><td><b>'+escapeHtml(row.receipt_number||"—")+'</b><small>'+escapeHtml(formatDashboardDate(row.paid_at,{day:"2-digit",month:"short",year:"numeric"}))+'</small></td><td>'+escapeHtml(row.customer_name||"Customer")+'</td><td>'+escapeHtml(roleLabel(row.method))+'</td><td><b>'+formatDashboardMoney(row.amount)+'</b></td></tr>').join("")+'</tbody></table>';
+  }
+  function renderDeliverySummary(rows){
+    const node=$("#dashboardDeliverySummary");
+    if(!rows.length){node.innerHTML=dashboardEmpty("No delivery runs found for this period.");return;}
+    node.innerHTML=rows.map(row=>'<div class="dashboard-list-row"><div><b>'+escapeHtml(row.run_number||"Delivery run")+'</b><small>'+escapeHtml(formatDashboardDate(row.run_date,{day:"2-digit",month:"short",year:"numeric"}))+' · '+escapeHtml(roleLabel(row.status))+'</small></div><strong>'+Number(row.pending_stops||0)+' <small>/ '+Number(row.total_stops||0)+' pending</small></strong></div>').join("");
+  }
+  function renderTopCustomers(rows){
+    const node=$("#dashboardTopCustomers");
+    if(!rows.length){node.innerHTML=dashboardEmpty("No customer sales found for this period.");return;}
+    node.innerHTML=rows.map((row,index)=>'<div class="dashboard-list-row"><div class="dashboard-rank"><i>'+(index+1)+'</i><span><b>'+escapeHtml(row.name||"Customer")+'</b><small>'+escapeHtml(row.phone||"")+' · '+Number(row.orders||0)+' orders</small></span></div><strong>'+formatDashboardMoney(row.sales)+'</strong></div>').join("");
+  }
+  function renderProductSales(rows){
+    const node=$("#dashboardProductSales");
+    if(!rows.length){node.innerHTML=dashboardEmpty("No product sales found for this period.");return;}
+    node.innerHTML=rows.map(row=>'<div class="dashboard-list-row"><div><b>'+escapeHtml(row.name||"Product")+'</b><small>'+escapeHtml(row.sku||"")+' · '+Number(row.quantity||0).toLocaleString("en-IN")+' units</small></div><strong>'+formatDashboardMoney(row.sales)+'</strong></div>').join("");
+  }
+  function renderDashboardActivity(rows){
+    const node=$("#dashboardActivity");
+    if(!rows.length){node.innerHTML=dashboardEmpty("No business activity recorded for this period.");return;}
+    node.innerHTML=rows.map(row=>'<div class="dashboard-activity-row"><i></i><div><b>'+escapeHtml(String(row.action||"Activity").replace(/_/g," "))+'</b><small>'+escapeHtml(row.entity_type||"Workspace")+' · '+escapeHtml(row.actor_name||"Team member")+'</small><time>'+escapeHtml(formatDashboardDate(row.created_at,{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"}))+'</time></div></div>').join("");
+  }
+  async function loadDashboard(){
+    if(!client||!currentUser||!hasPermission("dashboard.view"))return;
+    const start=$("#dashboardStartDate").value||dashboardRange(dashboardPreset).start;
+    const end=$("#dashboardEndDate").value||dashboardRange(dashboardPreset).end;
+    if(start>end){showMessage($("#dashboardError"),"The start date must be on or before the end date.","error");$("#dashboardError").hidden=false;return;}
+    $("#refreshDashboard").disabled=true;
+    $("#refreshDashboard").textContent="Loading…";
+    try{
+      const {data,error}=await client.rpc("fieldflow_dashboard",{p_start_date:start,p_end_date:end});
+      if(error)throw error;
+      dashboardPayload=data;
+      renderDashboard(data||{});
+    }catch(error){
+      $("#dashboardError").textContent="Dashboard could not be loaded: "+(error.message||"Unknown error");
+      $("#dashboardError").hidden=false;
+    }finally{$("#refreshDashboard").disabled=false;$("#refreshDashboard").textContent="↻ Refresh";}
+  }
+  function setupDashboardRealtime(){
+    if(!client||dashboardChannel)return;
+    const tables=["orders","order_items","customers","payments","expenses","delivery_runs","delivery_stops","products","activity_logs"];
+    let channel=client.channel("fieldflow-dashboard-live");
+    tables.forEach(table=>{
+      channel=channel.on("postgres_changes",{event:"*",schema:"public",table},()=>{
+        if(dashboardRefreshTimer)clearTimeout(dashboardRefreshTimer);
+        dashboardRefreshTimer=setTimeout(()=>{if(!$("#dashboardPanel").hidden)loadDashboard();},650);
+      });
+    });
+    dashboardChannel=channel.subscribe();
+  }
+  
   let teamRoles = [], teamRolePermissions = [], permissionCatalog = [];
   let selectedPermissionCodes = new Set();
   function hasPermission(code){return currentMember?.role==="admin"||currentPermissions.includes(code);}
@@ -284,7 +420,15 @@
     finally{button.disabled=false;}
   });
   $$(".foundation-nav").forEach(button=>button.addEventListener("click",()=>setPanel(button.dataset.panel)));
-  $("#inviteStaffToggle").addEventListener("click",()=>{$("#inviteStaffForm").hidden=false;$("#inviteName").focus();});
+  $(".dashboard-range").forEach(button=>button.addEventListener("click",()=>setDashboardPreset(button.dataset.range)));
+  $("#applyDashboardRange").addEventListener("click",()=>{
+    dashboardPreset="custom";
+    $(".dashboard-range").forEach(button=>button.classList.toggle("active",button.dataset.range==="custom"));
+    loadDashboard();
+  });
+  $("#refreshDashboard").addEventListener("click",loadDashboard);
+  setDashboardPreset("today");
+    $("#inviteStaffToggle").addEventListener("click",()=>{$("#inviteStaffForm").hidden=false;$("#inviteName").focus();});
   $("#cancelInvite").addEventListener("click",()=>{$("#inviteStaffForm").hidden=true;$("#inviteStaffForm").reset();$("#inviteMessage").textContent="";});
   $("#inviteStaffForm").addEventListener("submit",async event=>{
     event.preventDefault();
