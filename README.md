@@ -52,7 +52,7 @@ npm install
 npm run dev
 ```
 
-For GitHub Pages Actions deployment configure repository variables:
+The CI workflow runs a TypeScript/Vite production build and reports npm dependency advisories on each branch update.\n\nFor GitHub Pages Actions deployment configure repository variables:
 - `VITE_SUPABASE_URL`
 - `VITE_SUPABASE_PUBLISHABLE_KEY`
 
