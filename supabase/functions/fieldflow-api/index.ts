@@ -92,36 +92,66 @@ Deno.serve(async(req:Request)=>{
 
   if(action==="complete-delivery"){
    if(deny(["manager","delivery_manager","delivery_staff"]))return json({error:"Not authorised"},403);
-   const orderId=String(body.order_id||""),entries=body.entries;
-   if(!orderId||!Array.isArray(entries)||entries.length<2||entries.length>100)return json({error:"Order and valid inventory entries are required"},400);
-   const {data:order,error:orderError}=await db.from("aquanic_orders").select("id,order_number,status,assigned_to,customer_id,total_amount").eq("id",orderId).maybeSingle();
+   const orderId=String(body.order_id||"");
+   if(!orderId)return json({error:"Order is required"},400);
+   const {data:order,error:orderError}=await db.from("aquanic_orders").select("id,order_number,status,assigned_to,customer_id,total_amount,items:aquanic_order_items(product_id,quantity)").eq("id",orderId).maybeSingle();
    if(orderError)throw orderError;if(!order)return json({error:"Order not found"},404);
    if(role==="delivery_staff"&&order.assigned_to!==actor.id)return json({error:"This order is not assigned to your account"},403);
    if(!["confirmed","preparing","out_for_delivery","delivered"].includes(order.status))return json({error:"Order is not ready for delivery completion"},409);
+   if(!order.customer_id||!order.items?.length)return json({error:"Order is missing customer or item details"},409);
+   const holderType=order.assigned_to?"staff":"depot",holderId=order.assigned_to||null;
+   const productIds=order.items.map((i:any)=>i.product_id).filter(Boolean);
+   const {data:inventoryItems,error:itemsError}=await db.from("fieldflow_inventory_items").select("id,source_product_id,unit_label,is_returnable,name").in("source_product_id",productIds);
+   if(itemsError)throw itemsError;
+   const itemMap=new Map((inventoryItems||[]).map((i:any)=>[i.source_product_id,i]));
+   const entries:any[]=[];
+   for(const line of order.items){
+    const inventoryItem=itemMap.get(line.product_id) as any;
+    if(!inventoryItem)throw new Error("Inventory item mapping is missing for one or more ordered products");
+    const qty=Number(line.quantity);
+    entries.push({item_id:inventoryItem.id,condition:"filled",location_type:holderType,location_id:holderId,quantity_delta:-qty});
+    entries.push({item_id:inventoryItem.id,condition:"filled",location_type:"customer",location_id:order.customer_id,quantity_delta:qty});
+   }
+   const emptyCount=Number(body.empty_jars_collected||0);
+   if(!Number.isInteger(emptyCount)||emptyCount<0)return json({error:"Empty jar quantity must be a non-negative whole number"},400);
+   if(emptyCount>0){
+    let jarItemId=String(body.empty_jar_item_id||"");
+    if(!jarItemId){const {data:jar,error:jarError}=await db.from("fieldflow_inventory_items").select("id").eq("unit_label","jar").eq("is_returnable",true).limit(1).maybeSingle();if(jarError)throw jarError;jarItemId=jar?.id||""}
+    if(!jarItemId)return json({error:"Create a returnable jar inventory item before recording empty jar returns"},409);
+    entries.push({item_id:jarItemId,condition:"empty",location_type:"customer",location_id:order.customer_id,quantity_delta:-emptyCount});
+    entries.push({item_id:jarItemId,condition:"empty",location_type:holderType,location_id:holderId,quantity_delta:emptyCount});
+   }
    const movementRef="DEL-"+order.order_number;
-   const {data:existingMovement,error:movementLookupError}=await db.from("fieldflow_inventory_movements").select("id,status").eq("reference",movementRef).maybeSingle();
+   const {data:existingMovement,error:movementLookupError}=await db.from("fieldflow_inventory_movements").select("id,status,proposed_entries").eq("reference",movementRef).maybeSingle();
    if(movementLookupError)throw movementLookupError;
    let movementId=existingMovement?.id||null;
    if(!movementId){
-    const {data:movement,error}=await db.from("fieldflow_inventory_movements").insert({reference:movementRef,movement_type:"delivery",status:"pending",order_id:order.id,customer_id:order.customer_id,staff_user_id:actor.id,created_by:actor.id,note:"Delivery completion: "+order.order_number,proposed_entries:entries}).select("id").single();
+    const {data:movement,error}=await db.from("fieldflow_inventory_movements").insert({reference:movementRef,movement_type:"delivery",status:"pending",order_id:order.id,customer_id:order.customer_id,staff_user_id:order.assigned_to||actor.id,created_by:actor.id,note:"Delivery completion: "+order.order_number,proposed_entries:entries}).select("id,status,proposed_entries").single();
     if(error)throw error;movementId=movement.id;
     if(role!=="delivery_staff"){
      const {error:postError}=await db.rpc("post_fieldflow_inventory_entries",{p_movement_id:movementId,p_entries:entries});
      if(postError)throw postError;
      await db.from("fieldflow_inventory_movements").update({verified_by:actor.id}).eq("id",movementId);
     }
+   }else if(existingMovement.status==="pending"&&role!=="delivery_staff"){
+    const {error:postError}=await db.rpc("post_fieldflow_inventory_entries",{p_movement_id:movementId,p_entries:existingMovement.proposed_entries});
+    if(postError)throw postError;
+    await db.from("fieldflow_inventory_movements").update({verified_by:actor.id}).eq("id",movementId);
    }
    const amount=Number(body.amount_collected||0),mode=String(body.payment_mode||"cash");
    let paymentId:string|null=null;
+   if(!Number.isFinite(amount)||amount<0||!["cash","upi","bank","card","other"].includes(mode))return json({error:"Invalid payment collection details"},400);
    if(amount>0){
     const receipt="RCT-"+order.order_number;
-    const {data:existingPayment,error:paymentLookupError}=await db.from("fieldflow_payments").select("id,status").eq("receipt_number",receipt).maybeSingle();
+    const {data:existingPayment,error:paymentLookupError}=await db.from("fieldflow_payments").select("*").eq("receipt_number",receipt).maybeSingle();
     if(paymentLookupError)throw paymentLookupError;
     paymentId=existingPayment?.id||null;
     if(!paymentId){
-     const {data:payment,error}=await db.from("fieldflow_payments").insert({receipt_number:receipt,purpose:"order_payment",party_type:"customer",customer_id:order.customer_id,staff_user_id:actor.id,order_id:order.id,direction:"in",payment_mode:mode,amount,description:"Delivery collection for "+order.order_number,collected_by:actor.id,status:"pending"}).select().single();
+     const {data:payment,error}=await db.from("fieldflow_payments").insert({receipt_number:receipt,purpose:"order_payment",party_type:"customer",customer_id:order.customer_id,staff_user_id:order.assigned_to||actor.id,order_id:order.id,direction:"in",payment_mode:mode,amount,description:"Delivery collection for "+order.order_number,collected_by:order.assigned_to||actor.id,status:"pending"}).select().single();
      if(error)throw error;paymentId=payment.id;
      if(role!=="delivery_staff")await postPayment(db,payment,actor.id);
+    }else if(existingPayment.status==="pending"&&role!=="delivery_staff"){
+     await postPayment(db,existingPayment,actor.id);
     }
    }
    const {data:updated,error:updateError}=await db.from("aquanic_orders").update({status:"delivered",delivery_note:String(body.delivery_note||"").slice(0,1000),updated_at:new Date().toISOString()}).eq("id",order.id).select("id,order_number,status").single();
