@@ -163,7 +163,7 @@ Deno.serve(async(req:Request)=>{
     if(paymentLookupError)throw paymentLookupError;
     paymentId=existingPayment?.id||null;
     if(!paymentId){
-     const {data:payment,error}=await db.from("fieldflow_payments").insert({receipt_number:receipt,purpose:"order_payment",party_type:"customer",customer_id:order.customer_id,staff_user_id:order.assigned_to||actor.id,order_id:order.id,direction:"in",payment_mode:mode,amount,description:"Delivery collection for "+order.order_number,collected_by:order.assigned_to||actor.id,status:"pending"}).select().single();
+     const {data:payment,error}=await db.from("fieldflow_payments").insert({receipt_number:receipt,purpose:"order_payment",party_type:"customer",customer_id:order.customer_id,staff_user_id:order.assigned_to||null,order_id:order.id,direction:"in",payment_mode:mode,amount,description:"Delivery collection for "+order.order_number,collected_by:order.assigned_to||null,status:"pending"}).select().single();
      if(error)throw error;paymentId=payment.id;
      if(role!=="delivery_staff")await postPayment(db,payment,actor.id);
     }else if(existingPayment.status==="pending"&&role!=="delivery_staff"){
