@@ -249,7 +249,7 @@ alter table public.fieldflow_whatsapp_outbox enable row level security;
 drop policy if exists ff_inventory_items_read on public.fieldflow_inventory_items;
 create policy ff_inventory_items_read on public.fieldflow_inventory_items for select to authenticated using((select private.fieldflow_has_role(array['admin','manager','sales','delivery_manager','delivery_staff','inventory_manager','accountant','viewer'])));
 drop policy if exists ff_inventory_items_manage on public.fieldflow_inventory_items;
-create policy ff_inventory_items_manage on public.fieldflow_inventory_items for all to authenticated using((select private.fieldflow_has_role(array['admin','inventory_manager']))) with check((select private.fieldflow_has_role(array['admin','inventory_manager'])));
+-- All inventory writes are routed through the role-checked fieldflow-api Edge Function.
 drop policy if exists ff_inventory_movements_read on public.fieldflow_inventory_movements;
 create policy ff_inventory_movements_read on public.fieldflow_inventory_movements for select to authenticated using((select private.fieldflow_has_role(array['admin','manager','inventory_manager','accountant','viewer'])) or(staff_user_id=(select auth.uid()) and(select private.fieldflow_has_role(array['delivery_staff','delivery_manager']))) or(created_by=(select auth.uid()) and(select private.fieldflow_has_role(array['delivery_staff','delivery_manager']))));
 drop policy if exists ff_inventory_balances_read on public.fieldflow_inventory_balances;
@@ -400,3 +400,25 @@ select jl.id line_id,je.id journal_id,je.entry_date,je.reference,je.description,
  sum(jl.debit-jl.credit) over(partition by jl.staff_user_id,jl.account_id order by je.entry_date,je.created_at,je.id,jl.id) running_balance
 from public.fieldflow_journal_lines jl join public.fieldflow_journal_entries je on je.id=jl.journal_id
 join public.fieldflow_accounts a on a.id=jl.account_id where jl.staff_user_id is not null and je.status='posted';
+
+-- Cover foreign-key lookup paths used by the admin and staff workspaces.
+create index if not exists aquanic_conversations_customer_id_idx on public.aquanic_conversations(customer_id);
+create index if not exists aquanic_leads_address_id_idx on public.aquanic_leads(address_id);
+create index if not exists aquanic_order_items_product_id_idx on public.aquanic_order_items(product_id);
+create index if not exists aquanic_orders_address_id_idx on public.aquanic_orders(address_id);
+create index if not exists aquanic_orders_assigned_to_idx on public.aquanic_orders(assigned_to);
+create index if not exists ff_inventory_items_source_product_idx on public.fieldflow_inventory_items(source_product_id);
+create index if not exists ff_inventory_ledger_created_by_idx on public.fieldflow_inventory_ledger(created_by);
+create index if not exists ff_inventory_movements_created_by_idx on public.fieldflow_inventory_movements(created_by);
+create index if not exists ff_inventory_movements_customer_id_idx on public.fieldflow_inventory_movements(customer_id);
+create index if not exists ff_inventory_movements_verified_by_idx on public.fieldflow_inventory_movements(verified_by);
+create index if not exists ff_journal_entries_created_by_idx on public.fieldflow_journal_entries(created_by);
+create index if not exists ff_journal_lines_account_id_idx on public.fieldflow_journal_lines(account_id);
+create index if not exists ff_members_created_by_idx on public.fieldflow_members(created_by);
+create index if not exists ff_payments_collected_by_idx on public.fieldflow_payments(collected_by);
+create index if not exists ff_payments_journal_id_idx on public.fieldflow_payments(journal_id);
+create index if not exists ff_payments_order_id_idx on public.fieldflow_payments(order_id);
+create index if not exists ff_payments_verified_by_idx on public.fieldflow_payments(verified_by);
+create index if not exists ff_whatsapp_outbox_customer_id_idx on public.fieldflow_whatsapp_outbox(customer_id);
+create index if not exists ff_whatsapp_outbox_order_id_idx on public.fieldflow_whatsapp_outbox(order_id);
+create index if not exists ff_whatsapp_rules_updated_by_idx on public.fieldflow_whatsapp_rules(updated_by);
