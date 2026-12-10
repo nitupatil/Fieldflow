@@ -45,7 +45,7 @@ A Supabase Cron job polls the outbox every minute using pg_cron + pg_net. The wo
 The existing Meta token remains server-side in Supabase Edge Function secrets. Never put it in frontend code or GitHub.
 
 ## First administrator
-The Supabase Auth project currently has no registered users and the new `fieldflow_members` table has no members yet. Configure a strong random `FIELDFLOW_BOOTSTRAP_TOKEN` in Supabase → Edge Functions → Secrets. Then open the v2 app, choose **First-time setup**, create the owner account and enter that one-time code. Once the first administrator exists, the bootstrap endpoint refuses further bootstrap attempts. The administrator can invite staff from Team & Access Control.
+The Supabase Auth project currently has no registered users and the new `fieldflow_members` table has no members yet. Generate a strong one-time code (for example, `openssl rand -hex 32`) and add it in Supabase → Edge Functions → Secrets as `FIELDFLOW_BOOTSTRAP_TOKEN`. Then open the v2 app, choose **First-time setup**, create the owner account and enter that one-time code. Once the first administrator exists, the bootstrap endpoint refuses further bootstrap attempts. The administrator can invite staff from Team & Access Control.
 
 ## Local development
 Copy `.env.example` to `.env.local`, then:
