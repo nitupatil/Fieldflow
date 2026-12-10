@@ -10,7 +10,7 @@ This is the clean rebuild workspace for Fieldflow. The original site remains int
 ## Application
 - React + TypeScript + Vite.
 - Supabase Auth sign-in and one-time first-administrator setup.
-- Role-aware modules: dashboard, POS, orders, customers, delivery, inventory, accounts/T-ledgers, team and WhatsApp automation.
+- Role-aware modules: dashboard, POS, orders, leads, customers, delivery, inventory, accounts/T-ledgers, team, business settings and WhatsApp automation.
 - Asia/Kolkata timezone, INR and FY 2026–27.
 - Supabase is the source of truth; browser uses only the publishable key.
 
@@ -22,7 +22,7 @@ Existing Aquanic tables and customer/order data are retained. The v2 database ad
 - `fieldflow_inventory_items`, `fieldflow_inventory_movements`, `fieldflow_inventory_balances` and append-only `fieldflow_inventory_ledger`.
 - `fieldflow_accounts`, `fieldflow_journal_entries`, `fieldflow_journal_lines` and `fieldflow_payments`.
 - `fieldflow_whatsapp_rules` and durable `fieldflow_whatsapp_outbox`.
-- Read-only inventory summary, customer ledger and staff ledger views.
+- Read-only inventory summary, account balances, customer ledger and staff ledger views.
 
 Source SQL is tracked in `supabase/schema/`. Existing customer/order rows are not deleted or reset. Physical opening stock is intentionally not guessed: enter verified opening empty/filled quantities after a physical count.
 
