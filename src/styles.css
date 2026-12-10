@@ -611,3 +611,10 @@ input:focus,select:focus,textarea:focus{outline:2px solid #087f9528;border-color
 .t-account-table th:first-child,.t-account-table td:first-child{width:25%}
 .t-account-table th:last-child,.t-account-table td:last-child{width:30%}
 @media(max-width:700px){.t-account-columns{grid-template-columns:1fr 1fr;align-items:stretch}.t-account-side+.t-account-side{border-left:2px solid #283b56}.t-account-table th{font-size:8px;padding:7px 4px}.t-account-table td{font-size:8px;padding:7px 4px}.t-account-table td b{font-size:8px}.t-account-table td small{font-size:7px}.t-account-table th:first-child,.t-account-table td:first-child{width:27%}.t-account-table th:last-child,.t-account-table td:last-child{width:32%}}
+
+/* Keep both T-account totals on one shared baseline */
+.t-account-totals{display:grid;grid-template-columns:1fr 1fr;border-top:2px solid #283b56;background:#eaf0f7}
+.t-account-totals>div{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 14px;min-width:0;font-size:11px;font-weight:900;color:#203650}
+.t-account-totals>div+div{border-left:2px solid #283b56}
+.t-account-totals b{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(max-width:700px){.t-account-totals>div{padding:10px 7px;font-size:9px;gap:4px}.t-account-totals b{font-size:10px}}
