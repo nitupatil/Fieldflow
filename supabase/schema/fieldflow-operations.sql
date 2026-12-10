@@ -296,3 +296,58 @@ select jl.id line_id,je.id journal_id,je.entry_date,je.reference,je.description,
 from public.fieldflow_journal_lines jl join public.fieldflow_journal_entries je on je.id=jl.journal_id
 join public.fieldflow_accounts a on a.id=jl.account_id where jl.staff_user_id is not null and je.status='posted';
 grant select on public.fieldflow_inventory_summary,public.fieldflow_customer_ledger,public.fieldflow_staff_ledger to authenticated;
+
+-- Additional WhatsApp notifications after verified receipts and stock movements.
+create or replace function private.queue_fieldflow_payment_whatsapp_event()
+returns trigger language plpgsql security definer set search_path=''
+as $$
+declare ph text; cn text; ev text;
+begin
+ if old.status is distinct from new.status and new.status='posted' and new.direction='in' and new.customer_id is not null then
+  select whatsapp_number,full_name into ph,cn from public.aquanic_customers where id=new.customer_id;
+  ev:=case when new.purpose='jar_deposit' then 'jar_deposit_received' else 'payment_received' end;
+  insert into public.fieldflow_whatsapp_outbox(event_key,dedupe_key,customer_id,recipient_phone,payload)
+  values(ev,ev||':'||new.id::text,new.customer_id,ph,jsonb_build_object('receipt_number',new.receipt_number,'amount',new.amount,'payment_mode',new.payment_mode,'customer_name',coalesce(cn,'Customer'),'description',new.description))
+  on conflict(dedupe_key) do nothing;
+ end if;
+ return new;
+end; $$;
+revoke all on function private.queue_fieldflow_payment_whatsapp_event() from public,anon;
+grant execute on function private.queue_fieldflow_payment_whatsapp_event() to service_role;
+drop trigger if exists fieldflow_payment_whatsapp_event on public.fieldflow_payments;
+create trigger fieldflow_payment_whatsapp_event after update of status on public.fieldflow_payments
+for each row execute function private.queue_fieldflow_payment_whatsapp_event();
+
+create or replace function private.queue_fieldflow_inventory_whatsapp_event()
+returns trigger language plpgsql security definer set search_path=''
+as $$
+declare ph text; cn text; ev text; qty integer:=0; e jsonb;
+begin
+ if old.status is distinct from new.status and new.status='posted' and new.customer_id is not null then
+  select whatsapp_number,full_name into ph,cn from public.aquanic_customers where id=new.customer_id;
+  if new.movement_type='refill' then
+   ev:='refill_completed';
+   for e in select value from jsonb_array_elements(new.proposed_entries) loop
+    if e->>'condition'='filled' and (e->>'quantity_delta')::integer>0 then qty:=qty+(e->>'quantity_delta')::integer; end if;
+   end loop;
+  elsif new.movement_type='delivery' then
+   ev:='empty_jars_collected';
+   for e in select value from jsonb_array_elements(new.proposed_entries) loop
+    if e->>'condition'='empty' and e->>'location_type'='customer' and (e->>'quantity_delta')::integer<0 then qty:=qty+abs((e->>'quantity_delta')::integer); end if;
+   end loop;
+   if qty=0 then ev:=null; end if;
+  else ev:=null;
+  end if;
+  if ev is not null then
+   insert into public.fieldflow_whatsapp_outbox(event_key,dedupe_key,order_id,customer_id,recipient_phone,payload)
+   values(ev,ev||':'||new.id::text,new.order_id,new.customer_id,ph,jsonb_build_object('reference',new.reference,'quantity',qty,'customer_name',coalesce(cn,'Customer'),'movement_type',new.movement_type))
+   on conflict(dedupe_key) do nothing;
+  end if;
+ end if;
+ return new;
+end; $$;
+revoke all on function private.queue_fieldflow_inventory_whatsapp_event() from public,anon;
+grant execute on function private.queue_fieldflow_inventory_whatsapp_event() to service_role;
+drop trigger if exists fieldflow_inventory_whatsapp_event on public.fieldflow_inventory_movements;
+create trigger fieldflow_inventory_whatsapp_event after update of status on public.fieldflow_inventory_movements
+for each row execute function private.queue_fieldflow_inventory_whatsapp_event();
