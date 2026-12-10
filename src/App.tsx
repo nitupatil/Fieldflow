@@ -61,7 +61,7 @@ export default function App(){
   setBusy(false);
  }
 
- async function finishFirstAdmin(current:Session,code:string,personName:string){
+ async function finishFirstAdmin(code:string,personName:string){
   const {data,error:fnError}=await supabase.functions.invoke("fieldflow-bootstrap",{
    body:{full_name:personName.trim()},
    headers:{"x-bootstrap-token":code.trim()}
@@ -85,7 +85,7 @@ export default function App(){
     setMode("login");
    }else{
     setSession(data.session);
-    await finishFirstAdmin(data.session,bootstrapCode,fullName);
+    await finishFirstAdmin(bootstrapCode,fullName);
    }
   }catch(e){setError(e instanceof Error?e.message:"Could not create the first administrator.");}
   finally{setBusy(false);}
@@ -93,7 +93,7 @@ export default function App(){
 
  async function handleExistingBootstrap(e:FormEvent){
   e.preventDefault();if(!session)return;setBusy(true);setError("");setNotice("");
-  try{await finishFirstAdmin(session,bootstrapCode,fullName||String(session.user.user_metadata?.full_name||""));}
+  try{await finishFirstAdmin(bootstrapCode,fullName||String(session.user.user_metadata?.full_name||""));}
   catch(e){setError(e instanceof Error?e.message:"Administrator setup failed.");}
   finally{setBusy(false);}
  }
