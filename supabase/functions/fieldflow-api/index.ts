@@ -82,6 +82,34 @@ Deno.serve(async(req:Request)=>{
    return json({stats:{orders:orders.count||0,customers:customers.count||0,products:products.count||0,pending:pending.count||0},inventory:role==="delivery_staff"?[]:(inventory.data||[])});
   }
 
+  if(action==="get-settings"){
+   if(deny(["manager"]))return json({error:"Not authorised"},403);
+   const [area,products]=await Promise.all([
+    db.from("aquanic_service_area").select("id,center_label,center_latitude,center_longitude,radius_km,updated_at").eq("id",1).maybeSingle(),
+    db.from("aquanic_products").select("id,sku,name,size_ltr,ground_price,first_floor_price,above_ground_lift_price,extra_floor_fee,no_lift_above_first_floor_fee,active").order("sort_order")
+   ]);
+   if(area.error)throw area.error;if(products.error)throw products.error;
+   return json({service_area:area.data,products:products.data||[]});
+  }
+
+  if(action==="update-service-area"){
+   if(deny(["manager"]))return json({error:"Not authorised"},403);
+   const radius=Number(body.radius_km),lat=body.center_latitude===null||body.center_latitude===""?null:Number(body.center_latitude),lon=body.center_longitude===null||body.center_longitude===""?null:Number(body.center_longitude);
+   if(!Number.isFinite(radius)||radius<0.5||radius>50||(lat!==null&&(!Number.isFinite(lat)||lat<-90||lat>90))||(lon!==null&&(!Number.isFinite(lon)||lon<-180||lon>180)))return json({error:"Enter a valid service radius and coordinates"},400);
+   const {data,error}=await db.from("aquanic_service_area").update({center_label:String(body.center_label||"Model Colony Pune").slice(0,120),center_latitude:lat,center_longitude:lon,radius_km:radius,updated_at:new Date().toISOString()}).eq("id",1).select().single();
+   if(error)throw error;return json({service_area:data});
+  }
+
+  if(action==="update-product-pricing"){
+   if(deny(["manager"]))return json({error:"Not authorised"},403);
+   const id=String(body.product_id||"");
+   const fields=["ground_price","first_floor_price","above_ground_lift_price","extra_floor_fee","no_lift_above_first_floor_fee"];
+   const updates:Record<string,number>={};
+   for(const field of fields){const n=Number(body[field]);if(!Number.isFinite(n)||n<0||n>100000)return json({error:"Invalid price value for "+field},400);updates[field]=n;}
+   const {data,error}=await db.from("aquanic_products").update({...updates,updated_at:new Date().toISOString()}).eq("id",id).select("id,sku,name,size_ltr,ground_price,first_floor_price,above_ground_lift_price,extra_floor_fee,no_lift_above_first_floor_fee").maybeSingle();
+   if(error)throw error;if(!data)return json({error:"Product not found"},404);return json({product:data});
+  }
+
   if(action==="list-products"){
    if(deny(["manager","sales","delivery_manager","delivery_staff","inventory_manager","accountant","viewer"]))return json({error:"Not authorised"},403);
    const {data,error}=await db.from("aquanic_products").select("id,sku,name,size_ltr,ground_price,first_floor_price,extra_floor_fee,above_ground_lift_price,no_lift_above_first_floor_fee,image_url,active").eq("active",true).order("sort_order");
