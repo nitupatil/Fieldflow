@@ -1,23 +1,46 @@
-# Aquanic WhatsApp Console
+# Fieldflow ERP v2
 
-A static GitHub Pages frontend that calls the Supabase `send-whatsapp` Edge Function. The Meta token remains server-side in Supabase Edge Function secrets.
+Fieldflow is the operations and accounts platform for Aquanic. This branch is the v2 rebuild workspace.
 
-## Supabase Edge Function secrets
+## Architecture
+- Frontend: React + TypeScript + Vite; responsive desktop and delivery-mobile UI.
+- Authentication: Supabase Auth email/password sessions.
+- Authorization: database-backed Fieldflow roles and server-side permission checks.
+- Database: Supabase Postgres is the source of truth for customers, orders, stock custody, payments and accounting.
+- Integrations: Supabase Edge Functions for WhatsApp Cloud API, inbound webhook processing, notifications and privileged operations.
+- Timezone: Asia/Kolkata. Currency: INR. Financial year: FY 2026–27.
 
-Set these in Supabase Dashboard → Edge Functions → Secrets:
+## Rebuild status
+- Current repository snapshot preserved in `backup/pre-fieldflow-rebuild-2026-12-10`.
+- V2 development branch: `rebuild/fieldflow-v2`.
+- React/Vite application shell and Supabase Auth sign-in scaffolded.
+- Existing live WhatsApp and order Edge Function sources copied to `supabase/reference/edge-functions` for audit only; this folder is not deployed.
+- Inventory custody, refilling, customer/staff ledgers, payments, roles and WhatsApp event-outbox are being designed as additive modules.
+- Existing customer/order data and Meta configuration are to be preserved.
 
-- `WHATSAPP_ACCESS_TOKEN`: Meta System User access token (never place in this repository or browser)
-- `WHATSAPP_PHONE_NUMBER_ID`: `1453366927864565`
-- `WHATSAPP_GRAPH_VERSION`: `v26.0`
-- `WHATSAPP_TEST_KEY`: create a long random value and enter the same value in the website's Test access key field
-- `WHATSAPP_TEST_RECIPIENT`: `+919067505161` (approved test destination)
+## Supabase project
+Project ref: `pldwrbjolcytodqedrqc` (ap-south-1).
 
-The function is configured for a no-login test but rejects requests without the test key and rejects any recipient other than the approved test number. Rotate the test key after testing. Never expose the Meta token.
+Existing live tables include Aquanic products, customers, addresses, orders, order items, leads, conversations, messages, form tokens, service area and admin users.
 
-## Publish
+## Environment
+Copy `.env.example` to `.env.local`. The browser uses only the Supabase publishable key. Never place a Supabase secret/service-role key or Meta access token in frontend files.
 
-Enable GitHub Pages for this repository using **Deploy from a branch → main → /(root)**. The site will be available at the repository's GitHub Pages URL.
+For GitHub Actions, configure repository variables:
+- `VITE_SUPABASE_URL`
+- `VITE_SUPABASE_PUBLISHABLE_KEY`
 
-## Notes
+## Local development
+```bash
+npm install
+npm run dev
+```
 
-A successful response means Meta accepted the message request; it does not by itself guarantee delivery. Free-form text messages outside the 24-hour customer-service window generally require an approved WhatsApp template. Use the template function for approved templates.
+## WhatsApp automation target
+Order and operational events (received, confirmed, assigned, out for delivery, delivered, cancelled, payment received, jar return and refill) will create durable notification-outbox records. A protected Edge Function will send the configured approved WhatsApp template, record Meta message IDs and delivery status, and retry transient failures. Inbound customer messages continue through the existing webhook. Meta credentials stay in Supabase Edge Function secrets.
+
+## Security findings to resolve before production
+- `private.whatsapp_meta_config` currently has Row Level Security disabled. Keep it inaccessible to browser clients; enable RLS and add deliberate policies before any client access.
+- The current public Aquanic tables have RLS enabled but no policies. Existing privileged operations use server-side Edge Functions. V2 must keep server-side authorization or add narrowly scoped policies.
+- Some older staff functions reference legacy `organization_members` / `profiles` tables absent from the current database schema. Do not redeploy those functions as-is.
+- `aquanic_admin_users` currently has zero membership rows, so no administrator is provisioned through that table yet.
