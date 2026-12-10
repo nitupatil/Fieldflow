@@ -196,7 +196,84 @@ export default function App(){
    <header className="topbar"><button className="mobile-menu-toggle" aria-label="Open navigation" onClick={()=>setMobileNavOpen(v=>!v)}>☰</button><button className="mobile-brand" onClick={()=>setPage("dashboard")}><span className="brand-mark">F</span> Fieldflow</button><div className="breadcrumbs">Aquanic <span>/</span> {pageTitle}</div><div className="top-right"><span className="live-dot">● Live workspace</span><button className="icon-btn" title="Refresh" onClick={()=>location.reload()}>↻</button><div className="avatar">{name.slice(0,1).toUpperCase()}</div></div></header>
    <div className="content">
     <div className="page-head"><div><div className="eyebrow">AQUANIC · OPERATIONS PLATFORM</div><h1>{page==="dashboard"?"Good day, "+name.split(" ")[0]+".":pageTitle}</h1><p>{page==="dashboard"?"Your connected operations workspace.":"Manage "+pageTitle.toLowerCase()+" from one connected workspace."}</p></div>{page==="orders"&&can(["manager","sales"])&&<button className="primary" onClick={()=>setPage("pos")}>＋ Create order</button>}</div>
-    {page==="pos"?<POSPage role={member.role}/>:page==="coupons"?<CouponsPage role={member.role}/>:page==="leads"?<LeadsPage/>:page==="customers"?<CustomersPage/>:page==="team"?<TeamPage role={member.role} userId={session.user.id}/>:page==="accounts"?<AccountsPage role={member.role}/>:page==="delivery"?<DeliveryPage role={member.role} userId={session.user.id}/>:page==="orders"?<OrdersPage role={member.role}/>:page==="automation"?<WhatsAppAutomationPage role={member.role}/>:page==="inventory"?<InventoryPage role={member.role} userId={session.user.id}/>:page==="settings"?<SettingsPage/>:page==="dashboard"?<><div className="metric-grid"><Metric label="Total sales" value={stats.sales} hint="Posted sales and delivery revenue" icon="₹"/><Metric label="Total orders" value={stats.orders} hint="All recorded orders" icon="▤"/><Metric label="Customers" value={stats.customers} hint="Registered customer accounts" icon="♙"/><Metric label="Pending orders" value={stats.pending} hint="Received, confirmed or preparing" icon="◷"/><Metric label="Pending deliveries" value={stats.deliveries} hint="Orders out for delivery" icon="⇢"/><Metric label="Collections today" value={stats.collections} hint="Posted customer receipts" icon="₹"/><Metric label="Receivables" value={stats.receivables} hint="Outstanding customer balances" icon="◷"/><Metric label="Expenses" value={stats.expenses} hint="Posted operating expenses" icon="↘"/><Metric label="Empty at depot" value={stats.empty} hint="All returnable stock types" icon="◯"/><Metric label="Filled at depot" value={stats.filled} hint="Ready-to-dispatch stock" icon="◉"/><Metric label="With customers" value={stats.customerStock} hint="Containers currently held outside" icon="♙"/></div><div className="dashboard-grid"><section className="panel"><div className="panel-head"><div><h2>Business modules</h2><p>Choose an operational area to continue.</p></div><span className="tag">ROLE BASED</span></div><div className="module-grid">{nav.filter(n=>n.id!=="dashboard"&&(n.id!=="pos"||can(["manager","sales"]))&&(n.id!=="customers"||can(["manager","sales","delivery_manager","accountant","viewer"]))&&(n.id!=="accounts"||can(["accountant","manager"]))&&(n.id!=="coupons"||can(["manager"]))&&(n.id!=="inventory"||can(["inventory_manager","manager","delivery_manager","delivery_staff","accountant","viewer"]))&&(n.id!=="team"||can(["manager"]))&&(n.id!=="automation"||can(["manager"]))&&(n.id!=="settings"||can(["manager"]))).map(n=><button className="module-card" key={n.id} onClick={()=>setPage(n.id)}><span className="module-icon">{n.icon}</span><b>{n.label}</b><small>Open module <span>→</span></small></button>)}</div></section><section className="panel"><div className="panel-head"><div><h2>System status</h2><p>Connected services and readiness.</p></div></div><div className="status-row"><span>Supabase Auth</span><b className="ok">Connected</b></div><div className="status-row"><span>Customer & orders</span><b className="ok">Existing backend</b></div><div className="status-row"><span>Inventory ledger</span><b className="ok">Available</b></div><div className="status-row"><span>WhatsApp event automation</span><b className="pending">Template setup required</b></div><div className="status-row"><span>Accounting ledger</span><b className="ok">Available</b></div><div className="callout">Operational modules are connected to the live backend. Enter verified physical opening stock before relying on inventory balances; WhatsApp sends only through approved templates and active rules.</div></section></div></>:<section className="panel module-placeholder"><div className="module-icon large">{nav.find(n=>n.id===page)?.icon}</div><h2>{pageTitle}</h2><p>This module is being connected to the Fieldflow v2 data model. Existing Supabase orders, customers and WhatsApp integrations are being retained.</p><div className="status-row"><span>Signed in as</span><b>{name}</b></div><div className="status-row"><span>Access role</span><b>{roleLabels[member.role]}</b></div><div className="callout">This module will activate after its secure API and data model are deployed. No sample figures are shown as live business data.</div></section>}
+    {page==="pos"?<POSPage role={member.role}/>:page==="coupons"?<CouponsPage role={member.role}/>:page==="leads"?<LeadsPage/>:page==="customers"?<CustomersPage/>:page==="team"?<TeamPage role={member.role} userId={session.user.id}/>:page==="accounts"?<AccountsPage role={member.role}/>:page==="delivery"?<DeliveryPage role={member.role} userId={session.user.id}/>:page==="orders"?<OrdersPage role={member.role}/>:page==="automation"?<WhatsAppAutomationPage role={member.role}/>:page==="inventory"?<InventoryPage role={member.role} userId={session.user.id}/>:page==="settings"?<SettingsPage/>:page==="dashboard"?<div className="admin-dashboard">
+     <section className="admin-hero">
+      <div className="admin-hero-copy">
+       <span className="hero-kicker"><i/> AQUANIC OPERATIONS</span>
+       <h2>Your business,<br/><em>in one clear view.</em></h2>
+       <p>Track orders, deliveries, customers and cash flow from your operations desk.</p>
+       <div className="hero-actions">
+        {can(["manager","sales"])&&<button className="hero-primary" onClick={()=>setPage("pos")}><span>＋</span> Create new order</button>}
+        <button className="hero-secondary" onClick={()=>setPage("delivery")}>View deliveries <span>→</span></button>
+       </div>
+      </div>
+      <div className="hero-visual" aria-hidden="true">
+       <div className="hero-orbit orbit-one"/><div className="hero-orbit orbit-two"/>
+       <div className="hero-spark spark-one">✦</div><div className="hero-spark spark-two">✦</div>
+       <svg viewBox="0 0 360 250" role="img" aria-label="Illustration of Aquanic water delivery">
+        <ellipse cx="190" cy="220" rx="130" ry="17" fill="#123c50" opacity=".13"/>
+        <path d="M65 182 194 205 303 164 175 140Z" fill="#b7e9e8"/>
+        <path d="m65 182 0 15 129 26v-18Z" fill="#72c9ca"/>
+        <path d="m194 223 109-42v-17l-109 41Z" fill="#3aaab4"/>
+        <g transform="translate(176 48)">
+         <path d="M0 30 72 4l71 26-72 28Z" fill="#ffd65c"/>
+         <path d="m0 30 0 91 71 31V59Z" fill="#f3b82e"/>
+         <path d="m71 59 72-29v91l-72 31Z" fill="#e99821"/>
+         <path d="m18 39 53-21 52 21-52 21Z" fill="#fff3c6"/>
+         <path d="m35 40 36-14 35 14-35 14Z" fill="#8ed8df"/>
+         <path d="m71 60 0 75" stroke="#fff" strokeWidth="3" opacity=".65"/>
+         <path d="m17 76 36 14v26l-36-14Z" fill="#fff" opacity=".8"/>
+         <path d="m88 80 38-15v25l-38 15Z" fill="#fff" opacity=".65"/>
+        </g>
+        <g transform="translate(34 100)">
+         <path d="M22 61h92l17 29H8Z" fill="#087e94"/>
+         <path d="M35 31h57l22 32H20Z" fill="#19a7b6"/>
+         <path d="M48 37h37l15 22H34Z" fill="#d8f7f4"/>
+         <path d="M15 66h102v19H15Z" fill="#075c75"/>
+         <circle cx="35" cy="91" r="17" fill="#18394a"/><circle cx="35" cy="91" r="8" fill="#d8edf0"/>
+         <circle cx="106" cy="91" r="17" fill="#18394a"/><circle cx="106" cy="91" r="8" fill="#d8edf0"/>
+         <path d="M13 58h-9l-4 12h16M119 62h13l7 12h-16" fill="none" stroke="#ffd15a" strokeWidth="6" strokeLinecap="round"/>
+         <path d="M52 20h25" stroke="#fff" strokeWidth="6" strokeLinecap="round"/>
+        </g>
+        <g transform="translate(260 25)">
+         <path d="M18 0c-10 0-18 8-18 18 0 14 18 33 18 33s18-19 18-33C36 8 28 0 18 0Z" fill="#f06c63"/>
+         <circle cx="18" cy="18" r="7" fill="#fff"/>
+        </g>
+        <path d="M120 33c13-15 32-18 45-7M125 47c8-8 18-10 27-7" stroke="#fff" strokeWidth="5" strokeLinecap="round" fill="none" opacity=".9"/>
+       </svg>
+       <div className="hero-float-card"><span>💧</span><div><b>Freshness in every drop</b><small>Every delivery matters</small></div></div>
+      </div>
+     </section>
+     <div className="dashboard-section-heading"><div><span className="section-eyebrow">LIVE BUSINESS SNAPSHOT</span><h2>At a glance</h2></div><span className="live-chip"><i/> Live data</span></div>
+     <div className="admin-kpi-grid">
+      <Metric label="Total sales" value={stats.sales} hint="Sales & delivery revenue" icon="₹"/>
+      <Metric label="Total orders" value={stats.orders} hint="All recorded orders" icon="▤"/>
+      <Metric label="Customers" value={stats.customers} hint="Registered accounts" icon="♙"/>
+      <Metric label="Pending orders" value={stats.pending} hint="Awaiting processing" icon="◷"/>
+      <Metric label="Pending deliveries" value={stats.deliveries} hint="Out for delivery" icon="⇢"/>
+      <Metric label="Collections today" value={stats.collections} hint="Customer receipts" icon="₹"/>
+      <Metric label="Receivables" value={stats.receivables} hint="Outstanding balances" icon="◷"/>
+      <Metric label="Expenses" value={stats.expenses} hint="Posted expenses" icon="↘"/>
+      <Metric label="Empty at depot" value={stats.empty} hint="Returnable stock" icon="◯"/>
+      <Metric label="Filled at depot" value={stats.filled} hint="Ready to dispatch" icon="◉"/>
+      <Metric label="With customers" value={stats.customerStock} hint="Containers outside" icon="♙"/>
+     </div>
+     <div className="dashboard-lower">
+      <section className="dashboard-modules-panel">
+       <div className="dashboard-panel-heading"><div><span className="section-eyebrow">YOUR WORKSPACE</span><h2>Explore modules</h2><p>Everything you need to run Aquanic, neatly organised.</p></div><span className="module-count">{nav.filter(n=>n.id!=="dashboard").length} modules</span></div>
+       <div className="admin-module-grid">{nav.filter(n=>n.id!=="dashboard"&&(n.id!=="pos"||can(["manager","sales"]))&&(n.id!=="customers"||can(["manager","sales","delivery_manager","accountant","viewer"]))&&(n.id!=="accounts"||can(["accountant","manager"]))&&(n.id!=="coupons"||can(["manager"]))&&(n.id!=="inventory"||can(["inventory_manager","manager","delivery_manager","delivery_staff","accountant","viewer"]))&&(n.id!=="team"||can(["manager"]))&&(n.id!=="automation"||can(["manager"]))&&(n.id!=="settings"||can(["manager"]))).map((n,i)=><button className="admin-module-card" data-tone={i%8} key={n.id} onClick={()=>setPage(n.id)}><span className="admin-module-art"><i>{n.icon}</i><b/></span><span className="admin-module-copy"><b>{n.label}</b><small>Open module <span>↗</span></small></span></button>)}</div>
+      </section>
+      <section className="dashboard-system-panel">
+       <div className="dashboard-panel-heading"><div><span className="section-eyebrow">PLATFORM HEALTH</span><h2>System status</h2><p>Connected services and readiness.</p></div><span className="system-pulse">●</span></div>
+       <div className="admin-system-row"><span className="system-dot green"/> <span>Supabase authentication</span><b>Connected</b></div>
+       <div className="admin-system-row"><span className="system-dot green"/> <span>Customers & orders</span><b>Available</b></div>
+       <div className="admin-system-row"><span className="system-dot green"/> <span>Inventory ledger</span><b>Available</b></div>
+       <div className="admin-system-row"><span className="system-dot amber"/> <span>WhatsApp automation</span><b>Setup required</b></div>
+       <div className="admin-system-row"><span className="system-dot green"/> <span>Accounting ledger</span><b>Available</b></div>
+       <div className="admin-system-note">Enter verified physical opening stock before relying on inventory balances. WhatsApp messages are sent only through approved templates and active rules.</div>
+      </section>
+     </div>
+    </div>:<section className="panel module-placeholder"><div className="module-icon large">{nav.find(n=>n.id===page)?.icon}</div><h2>{pageTitle}</h2><p>This module is being connected to the Fieldflow v2 data model. Existing Supabase orders, customers and WhatsApp integrations are being retained.</p><div className="status-row"><span>Signed in as</span><b>{name}</b></div><div className="status-row"><span>Access role</span><b>{roleLabels[member.role]}</b></div><div className="callout">This module will activate after its secure API and data model are deployed. No sample figures are shown as live business data.</div></section>}
     <footer>Fieldflow ERP <span>·</span> Asia/Kolkata <span>·</span> INR <span>·</span> FY 2026–27</footer>
    </div>
   </main>
