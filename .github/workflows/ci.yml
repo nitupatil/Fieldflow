@@ -1,7 +1,7 @@
 name: Fieldflow v2 build check
 on:
   push:
-    branches: [rebuild/fieldflow-v2]
+    branches: [main, rebuild/fieldflow-v2]
   pull_request:
     branches: [main]
 jobs:
