@@ -1,0 +1,35 @@
+import {useCallback,useEffect,useState} from "react";
+import type {FormEvent} from "react";
+import {fieldflowApi} from "../lib/api";
+import type {FieldflowRole} from "../lib/supabase";
+type Coupon={id:string;code:string;name:string;discount_type:"percentage"|"fixed";discount_value:number;max_discount:number|null;min_order_value:number;usage_limit:number|null;per_customer_limit:number|null;valid_from:string|null;valid_until:string|null;active:boolean;used_count:number;total_discount:number;created_by_name:string};
+const money=(n:number)=>"₹"+Number(n||0).toLocaleString("en-IN",{maximumFractionDigits:2});
+export default function CouponsPage({role}:{role:FieldflowRole}){
+ const [coupons,setCoupons]=useState<Coupon[]>([]),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
+ const [code,setCode]=useState(""),[name,setName]=useState(""),[type,setType]=useState("percentage"),[value,setValue]=useState("10"),[maxDiscount,setMaxDiscount]=useState(""),[minimum,setMinimum]=useState("0"),[usageLimit,setUsageLimit]=useState(""),[perCustomer,setPerCustomer]=useState("1"),[validFrom,setValidFrom]=useState(""),[validUntil,setValidUntil]=useState("");
+ const canManage=role==="admin"||role==="manager";
+ const refresh=useCallback(async()=>{setLoading(true);setError("");try{const d=await fieldflowApi<{coupons:Coupon[]}>("list-coupons");setCoupons(d.coupons||[])}catch(e){setError(e instanceof Error?e.message:"Could not load coupons")}finally{setLoading(false)}},[]);
+ useEffect(()=>{void refresh()},[refresh]);
+ async function create(e:FormEvent){e.preventDefault();setBusy(true);setError("");setNotice("");try{await fieldflowApi("create-coupon",{code,name,discount_type:type,discount_value:Number(value),max_discount:maxDiscount===""?null:Number(maxDiscount),min_order_value:Number(minimum||0),usage_limit:usageLimit===""?null:Number(usageLimit),per_customer_limit:perCustomer===""?null:Number(perCustomer),valid_from:validFrom?new Date(validFrom).toISOString():null,valid_until:validUntil?new Date(validUntil).toISOString():null,active:true});setNotice("Coupon "+code.toUpperCase()+" created.");setCode("");setName("");setValue("10");setMaxDiscount("");setMinimum("0");setUsageLimit("");setValidFrom("");setValidUntil("");await refresh()}catch(e){setError(e instanceof Error?e.message:"Could not create coupon")}finally{setBusy(false)}}
+ const totalDiscount=coupons.reduce((s,c)=>s+Number(c.total_discount||0),0),totalRedemptions=coupons.reduce((s,c)=>s+Number(c.used_count||0),0);
+ return <div className="module-page"><div className="module-toolbar"><div><h2>Coupons & promotions</h2><p>Create offers, control redemption limits and track discount cost.</p></div><button className="secondary" onClick={()=>void refresh()}>↻ Refresh</button></div>
+ {error&&<div className="error inline-error">{error}</div>}{notice&&<div className="success-note">{notice}</div>}
+ <div className="inventory-metrics"><div className="metric-card"><div className="metric-top"><span>Coupons created</span><i>#</i></div><strong>{coupons.length}</strong><small>All promotions</small></div><div className="metric-card"><div className="metric-top"><span>Total redemptions</span><i>↗</i></div><strong>{totalRedemptions}</strong><small>Successful uses</small></div><div className="metric-card"><div className="metric-top"><span>Discount cost</span><i>₹</i></div><strong>{money(totalDiscount)}</strong><small>Total coupon discount granted</small></div><div className="metric-card"><div className="metric-top"><span>Active offers</span><i>●</i></div><strong>{coupons.filter(c=>c.active).length}</strong><small>Available for POS checkout</small></div></div>
+ {canManage&&<section className="panel form-panel"><div className="panel-head"><div><h2>Create coupon</h2><p>Set discount rules and usage limits. Coupon redemptions are recorded automatically with each POS order.</p></div></div><form className="inline-form coupon-create-form" onSubmit={create}>
+  <label>Coupon code<input required minLength={3} maxLength={32} value={code} onChange={e=>setCode(e.target.value.toUpperCase().replace(/\s/g,""))} placeholder="AQUA10"/></label>
+  <label>Offer name<input required minLength={2} value={name} onChange={e=>setName(e.target.value)} placeholder="Welcome offer"/></label>
+  <label>Discount type<select value={type} onChange={e=>setType(e.target.value)}><option value="percentage">Percentage (%)</option><option value="fixed">Fixed amount (₹)</option></select></label>
+  <label>Discount value<input required type="number" min="0.01" step="0.01" max={type==="percentage"?100:undefined} value={value} onChange={e=>setValue(e.target.value)}/></label>
+  <label>Maximum discount (₹)<input type="number" min="0" step="0.01" value={maxDiscount} onChange={e=>setMaxDiscount(e.target.value)} placeholder="No cap"/></label>
+  <label>Minimum order value (₹)<input type="number" min="0" step="0.01" value={minimum} onChange={e=>setMinimum(e.target.value)}/></label>
+  <label>Total usage limit<input type="number" min="1" step="1" value={usageLimit} onChange={e=>setUsageLimit(e.target.value)} placeholder="Unlimited"/></label>
+  <label>Uses per customer<input type="number" min="1" step="1" value={perCustomer} onChange={e=>setPerCustomer(e.target.value)} placeholder="Unlimited"/></label>
+  <label>Valid from<input type="datetime-local" value={validFrom} onChange={e=>setValidFrom(e.target.value)}/></label>
+  <label>Valid until<input type="datetime-local" value={validUntil} onChange={e=>setValidUntil(e.target.value)}/></label>
+  <button className="primary" disabled={busy}>{busy?"Creating…":"Create coupon"}</button>
+ </form></section>}
+ <section className="panel"><div className="panel-head"><div><h2>Promotion performance</h2><p>Created by, redemptions and total discount value (promotion cost).</p></div></div>
+ {loading?<div className="empty-state">Loading coupons…</div>:coupons.length===0?<div className="empty-state">No coupons created yet.</div>:<div className="table-wrap"><table className="data-table"><thead><tr><th>CODE / OFFER</th><th>DISCOUNT</th><th>USAGE</th><th>DISCOUNT COST</th><th>CREATED BY</th><th>VALIDITY</th><th>STATUS</th></tr></thead><tbody>{coupons.map(c=><tr key={c.id}><td><b>{c.code}</b><small>{c.name}</small></td><td>{c.discount_type==="percentage"?c.discount_value+"%":money(c.discount_value)}{c.max_discount!==null&&<small>Max {money(c.max_discount)}</small>}</td><td><b>{c.used_count}{c.usage_limit?"/"+c.usage_limit:""}</b><small>{c.per_customer_limit?c.per_customer_limit+" per customer":"No per-customer limit"}</small></td><td><b>{money(c.total_discount)}</b></td><td>{c.created_by_name}</td><td><small>{c.valid_from?new Date(c.valid_from).toLocaleDateString("en-IN"):"Immediately"}</small><small>{c.valid_until?"Until "+new Date(c.valid_until).toLocaleDateString("en-IN"):"No expiry"}</small></td><td><span className={"status-pill "+(c.active?"done":"pending")}>{c.active?"Active":"Inactive"}</span></td></tr>)}</tbody></table></div>}
+ </section>
+ </div>;
+}
