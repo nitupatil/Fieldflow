@@ -52,7 +52,7 @@ npm install
 npm run dev
 ```
 
-The CI workflow runs a TypeScript/Vite production build and reports npm dependency advisories on each branch update.
+The CI workflow runs a TypeScript/Vite production build and fails on high-severity npm dependency advisories.
 
 For GitHub Pages Actions deployment configure repository variables:
 - `VITE_SUPABASE_URL`
