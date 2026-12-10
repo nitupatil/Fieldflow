@@ -431,3 +431,93 @@ input:focus,select:focus,textarea:focus{outline:2px solid #087f9528;border-color
  .admin-module-card{min-height:64px}
 }
 @media(prefers-reduced-motion:reduce){.admin-module-card,.admin-dashboard .metric-card,.hero-primary,.hero-secondary{transition:none}}
+
+/* POS guided flow: product catalogue first, then focused address and live-bill dialogs */
+.pos-flow-form{display:flex;flex-direction:column;gap:16px;min-width:0}
+.pos-catalogue-panel{padding:22px;border-radius:20px}
+.pos-catalogue-panel .panel-head{align-items:flex-start}
+.pos-step-kicker{display:block;margin-bottom:5px;color:#0b8794;font-size:10px;font-weight:850;letter-spacing:1.25px}
+.pos-catalogue-panel .panel-head h2{margin:2px 0 5px;color:#173b4b;font-size:22px}
+.pos-catalogue-panel .panel-head p{font-size:13px;line-height:1.5}
+.pos-flow-form .pos-product-grid{grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px}
+.pos-flow-form .pos-product-large{position:relative;min-height:0;padding:12px;border-radius:17px}
+.pos-flow-form .pos-product-photo{position:relative;height:168px;background:linear-gradient(145deg,#eef9f8,#f7f9fc)}
+.pos-flow-form .pos-product-photo img{object-fit:contain}
+.pos-selected-count{position:absolute!important;right:8px;top:8px;display:inline-flex!important;align-items:center;justify-content:center;padding:5px 8px;border-radius:999px;background:#0b8191;color:#fff;font-size:9px!important;font-weight:800;box-shadow:0 3px 9px #0b819133}
+.pos-flow-form .pos-product-large.in-cart{border-color:#69bdba;background:linear-gradient(180deg,#fff,#f5fcfb);box-shadow:0 0 0 2px #d9f1ed}
+.pos-flow-bottom{position:sticky;z-index:15;bottom:10px;display:flex;align-items:center;gap:10px;padding:12px 14px;border:1px solid #dfeaec;border-radius:18px;background:rgba(255,255,255,.96);box-shadow:0 12px 32px rgba(21,55,70,.14);backdrop-filter:blur(12px)}
+.pos-flow-summary{display:flex;align-items:center;gap:10px;flex:1;min-width:0}
+.pos-cart-bubble{display:grid;place-items:center;width:42px;height:42px;flex:0 0 42px;border-radius:13px;background:#e9f7f4;font-size:19px}
+.pos-flow-summary>div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.pos-flow-summary b{color:#193e4e;font-size:13px}
+.pos-flow-summary small{color:#718792;font-size:10px}
+.pos-view-bill,.pos-continue{min-height:46px;padding:0 16px;border-radius:12px;font-size:12px;font-weight:800}
+.pos-continue{background:#087f91;color:#fff}
+.pos-continue span{margin-left:6px;font-size:16px}
+.pos-modal-backdrop{position:fixed;z-index:1000;inset:0;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(13,34,46,.56);backdrop-filter:blur(5px);animation:posFadeIn .16s ease-out}
+.pos-modal{display:flex;flex-direction:column;width:min(760px,100%);max-height:min(90dvh,900px);overflow:hidden;border:1px solid rgba(255,255,255,.65);border-radius:22px;background:#fff;box-shadow:0 25px 80px rgba(3,24,36,.3);animation:posModalIn .2s ease-out}
+.pos-address-modal{width:min(820px,100%)}
+.pos-live-bill-modal{width:min(530px,100%)}
+.pos-modal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:15px;padding:21px 23px 17px;border-bottom:1px solid #edf1f3;background:linear-gradient(120deg,#f0fbf9,#fff 70%)}
+.pos-modal-head h2{margin:3px 0 5px;color:#173b4b;font-size:22px;letter-spacing:-.5px}
+.pos-modal-head p{margin:0;color:#718792;font-size:12px;line-height:1.5}
+.pos-modal-close{display:grid;place-items:center;width:38px;height:38px;flex:0 0 38px;border:1px solid #e4edef;border-radius:12px;background:#fff;color:#526b76;font-size:25px;cursor:pointer}
+.pos-modal-content{flex:1;overflow:auto;padding:19px 23px 22px;overscroll-behavior:contain}
+.pos-address-modal .pos-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.pos-address-modal .pos-form-grid>label{display:flex;flex-direction:column;gap:6px;min-width:0;color:#48636f;font-size:12px;font-weight:700}
+.pos-address-modal .pos-form-grid input:not([type=checkbox]),.pos-address-modal .pos-form-grid select{width:100%;min-height:45px;padding:10px 12px;border:1px solid #dce7eb;border-radius:10px;background:#fff;color:#183b4c;font-size:14px}
+.pos-address-modal .pos-form-grid input:disabled{background:#f3f6f7;color:#82939c}
+.pos-address-modal .pos-form-grid .wide-field{grid-column:1/-1}
+.pos-address-modal .pos-form-grid .check-label{display:flex;flex-direction:row;align-items:center;gap:9px;min-height:45px;padding:10px 12px;border:1px solid #e4ecef;border-radius:10px;background:#f9fbfc}
+.pos-address-modal .customer-autocomplete{position:relative}
+.pos-address-modal .customer-suggestions{top:calc(100% + 2px)}
+.pos-address-modal .selected-customer{grid-column:1/-1}
+.pos-modal-footer{display:flex;align-items:center;justify-content:flex-end;gap:9px;padding:14px 22px;border-top:1px solid #e9eff1;background:#fbfdfd}
+.pos-footer-total{display:flex;flex-direction:column;gap:2px;margin-right:auto}
+.pos-footer-total small{color:#82949d;font-size:10px}
+.pos-footer-total b{color:#0b7786;font-size:21px;font-weight:850}
+.pos-modal-footer>button{min-height:43px;padding:0 15px;border-radius:11px;font-size:12px;font-weight:800}
+.pos-bill-content{padding-top:13px}
+.pos-bill-content .bill-line{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:12px 0;border-bottom:1px solid #edf1f3;color:#526c78;font-size:12px}
+.pos-bill-content .bill-line>span{display:flex;flex-direction:column;gap:4px}
+.pos-bill-content .bill-line small{color:#8a9aa2;font-size:10px}
+.pos-bill-content .bill-line>b{color:#234758;font-size:13px}
+.pos-bill-content .bill-total{display:flex;align-items:center;justify-content:space-between;margin-top:15px;padding:15px;border-radius:14px;background:linear-gradient(110deg,#e8f8f4,#edf7fc);color:#173e4d;font-size:13px;font-weight:800}
+.pos-bill-content .bill-total strong{color:#087b86;font-size:25px;font-weight:900}
+.pos-bill-content .coupon-apply{margin-top:12px}
+.pos-bill-content .bill-note{display:block;margin-top:13px;color:#7d8f98;font-size:10px;line-height:1.55}
+@keyframes posFadeIn{from{opacity:0}to{opacity:1}}
+@keyframes posModalIn{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(max-width:700px){
+ .pos-catalogue-panel{padding:14px;border-radius:16px}
+ .pos-catalogue-panel .panel-head h2{font-size:19px}
+ .pos-flow-form .pos-product-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ .pos-flow-form .pos-product-large{padding:9px;border-radius:13px}
+ .pos-flow-form .pos-product-photo{height:clamp(112px,34vw,150px)}
+ .pos-flow-bottom{bottom:7px;gap:7px;padding:9px;border-radius:15px}
+ .pos-cart-bubble{width:36px;height:36px;flex-basis:36px;font-size:16px}
+ .pos-flow-summary b{font-size:11px}.pos-flow-summary small{font-size:9px}
+ .pos-view-bill,.pos-continue{min-height:43px;padding:0 10px;font-size:10px}
+ .pos-modal-backdrop{align-items:flex-end;padding:0}
+ .pos-modal,.pos-address-modal,.pos-live-bill-modal{width:100%;max-height:94dvh;border-radius:21px 21px 0 0;border-bottom:0}
+ .pos-modal-head{padding:17px 16px 13px}
+ .pos-modal-head h2{font-size:19px}
+ .pos-modal-head p{font-size:11px}
+ .pos-modal-content{padding:15px 16px 20px}
+ .pos-address-modal .pos-form-grid{grid-template-columns:minmax(0,1fr);gap:12px}
+ .pos-address-modal .pos-form-grid .wide-field,.pos-address-modal .selected-customer{grid-column:auto}
+ .pos-address-modal .pos-form-grid input:not([type=checkbox]),.pos-address-modal .pos-form-grid select{min-height:47px;font-size:16px}
+ .pos-modal-footer{padding:11px 14px calc(11px + env(safe-area-inset-bottom));gap:7px}
+ .pos-modal-footer>button{min-height:43px;padding:0 11px;font-size:10px}
+ .pos-footer-total b{font-size:18px}
+ .pos-bill-content .bill-total strong{font-size:23px}
+}
+@media(max-width:370px){
+ .pos-flow-bottom{flex-wrap:wrap}
+ .pos-flow-summary{flex-basis:100%}
+ .pos-view-bill,.pos-continue{flex:1}
+ .pos-modal-footer{flex-wrap:wrap}
+ .pos-footer-total{flex-basis:100%}
+ .pos-modal-footer>button{flex:1}
+}
+@media(prefers-reduced-motion:reduce){.pos-modal-backdrop,.pos-modal{animation:none}}
