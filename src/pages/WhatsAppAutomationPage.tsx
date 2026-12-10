@@ -4,7 +4,7 @@ import { fieldflowApi } from "../lib/api";
 import type { FieldflowRole } from "../lib/supabase";
 type Rule={id:string;event_key:string;template_name:string;language_code:string;components:any[];active:boolean;updated_at:string};
 type Event={id:string;event_key:string;recipient_phone:string|null;status:string;attempts:number;last_error:string|null;created_at:string;meta_message_id:string|null;order_id:string|null};
-const eventOptions=[["order_received","Order received"],["order_confirmed","Order confirmed"],["order_preparing","Order preparing"],["delivery_assigned","Delivery assigned"],["out_for_delivery","Out for delivery"],["order_delivered","Order delivered"],["order_cancelled","Order cancelled"]];
+const eventOptions=[["order_received","Order received"],["order_confirmed","Order confirmed"],["order_preparing","Order preparing"],["delivery_assigned","Delivery assigned"],["out_for_delivery","Out for delivery"],["order_delivered","Order delivered"],["order_cancelled","Order cancelled"],["payment_received","Payment received"],["jar_deposit_received","Jar deposit received"],["refill_completed","Refill completed"],["empty_jars_collected","Empty jars collected"]];
 export default function WhatsAppAutomationPage({role}:{role:FieldflowRole}){
  const [rules,setRules]=useState<Rule[]>([]),[events,setEvents]=useState<Event[]>([]),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [eventKey,setEventKey]=useState("order_received"),[templateName,setTemplateName]=useState(""),[language,setLanguage]=useState("en_US"),[components,setComponents]=useState("[]");
