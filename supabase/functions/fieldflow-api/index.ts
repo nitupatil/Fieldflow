@@ -254,9 +254,9 @@ Deno.serve(async(req:Request)=>{
   }
 
   if(action==="record-payment"){
-   if(deny(["manager","accountant","delivery_staff"]))return json({error:"Not authorised"},403);
+   if(deny(["manager","accountant"]))return json({error:"Not authorised"},403);
    const purpose=String(body.purpose||"order_payment"),amount=Number(body.amount),mode=String(body.payment_mode||"cash");
-   const allowedPurposes=role==="delivery_staff"?["order_payment","jar_deposit"]:["order_payment","jar_deposit","staff_deposit","supplier_payment","expense","commission_accrual","commission_paid","customer_refund"];
+   const allowedPurposes=["order_payment","jar_deposit","staff_deposit","supplier_payment","expense","commission_accrual","commission_paid","customer_refund"];
    if(!allowedPurposes.includes(purpose)||!Number.isFinite(amount)||amount<=0||!["cash","upi","bank","card","other"].includes(mode))return json({error:"Invalid payment details"},400);
    if(["order_payment","jar_deposit","customer_refund"].includes(purpose)&&!body.customer_id)return json({error:"Select a customer"},400);
    if(["staff_deposit","commission_accrual","commission_paid"].includes(purpose)&&!body.staff_user_id&&role!=="delivery_staff")return json({error:"Select a staff member"},400);
