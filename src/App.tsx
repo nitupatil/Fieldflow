@@ -2,8 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase, roleLabels, type FieldflowRole } from "./lib/supabase";
+
 type Page = "dashboard"|"orders"|"customers"|"inventory"|"delivery"|"accounts"|"automation"|"team"|"settings";
-type Member = {role:FieldflowRole;active:boolean;full_name?:string};
+type Member = { role: FieldflowRole; active: boolean; full_name?: string };
+type AuthMode = "login"|"first-admin";
+
 const nav: {id:Page;label:string;icon:string;group:string}[] = [
  {id:"dashboard",label:"Overview",icon:"◫",group:"WORKSPACE"},
  {id:"orders",label:"Orders",icon:"▤",group:"WORKSPACE"},
@@ -15,20 +18,139 @@ const nav: {id:Page;label:string;icon:string;group:string}[] = [
  {id:"team",label:"Team & roles",icon:"♧",group:"SETTINGS"},
  {id:"settings",label:"Settings",icon:"⚙",group:"SETTINGS"}
 ];
-const fmt=(n:number)=>"₹"+n.toLocaleString("en-IN",{maximumFractionDigits:0});
+
 export default function App(){
- const [session,setSession]=useState<Session|null>(null),[member,setMember]=useState<Member|null>(null),[page,setPage]=useState<Page>("dashboard"),[loading,setLoading]=useState(true),[loginBusy,setLoginBusy]=useState(false),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[error,setError]=useState(""),[stats]=useState({orders:"—",customers:"—",products:"—",pending:"—"});
+ const [session,setSession]=useState<Session|null>(null);
+ const [member,setMember]=useState<Member|null>(null);
+ const [page,setPage]=useState<Page>("dashboard");
+ const [loading,setLoading]=useState(true);
+ const [busy,setBusy]=useState(false);
+ const [mode,setMode]=useState<AuthMode>("login");
+ const [email,setEmail]=useState("");
+ const [password,setPassword]=useState("");
+ const [fullName,setFullName]=useState("");
+ const [bootstrapCode,setBootstrapCode]=useState("");
+ const [error,setError]=useState("");
+ const [notice,setNotice]=useState("");
+ const [stats]=useState({orders:"—",customers:"—",products:"—",pending:"—"});
  const name=useMemo(()=>member?.full_name||session?.user.user_metadata?.full_name||session?.user.email?.split("@")[0]||"Team member",[member,session]);
- useEffect(()=>{supabase.auth.getSession().then(({data})=>{setSession(data.session);setLoading(false)});const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,s)=>setSession(s));return()=>subscription.unsubscribe()},[]);
- useEffect(()=>{if(!session){setMember(null);return}let live=true;(async()=>{const {data,error}=await supabase.from("fieldflow_members").select("role,active,full_name").eq("user_id",session.user.id).maybeSingle();if(!live)return;if(error){setError("The new Fieldflow membership schema has not been installed yet. Your Supabase login works, but role access is not configured.");return}if(!data||!data.active){setError("Your account is not an active Fieldflow team member. Ask an administrator to grant access.");return}setMember(data as Member);setError("")})().catch(e=>setError(e.message));return()=>{live=false}},[session]);
+
+ useEffect(()=>{
+  supabase.auth.getSession().then(({data})=>{setSession(data.session);setLoading(false)});
+  const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,next)=>setSession(next));
+  return()=>subscription.unsubscribe();
+ },[]);
+
+ useEffect(()=>{
+  if(!session){setMember(null);return}
+  let live=true;
+  (async()=>{
+   const {data,error:readError}=await supabase.from("fieldflow_members").select("role,active,full_name").eq("user_id",session.user.id).maybeSingle();
+   if(!live)return;
+   if(readError){setError("Could not load your Fieldflow role. Please contact the administrator.");return}
+   if(!data||!data.active){setMember(null);setError("This Supabase account is not yet assigned to an active Fieldflow role.");return}
+   setMember(data as Member);setError("");
+  })().catch(e=>{if(live)setError(e instanceof Error?e.message:"Could not load account")});
+  return()=>{live=false};
+ },[session]);
+
+ async function handleLogin(e:FormEvent){
+  e.preventDefault();setBusy(true);setError("");setNotice("");
+  const {data,error:loginError}=await supabase.auth.signInWithPassword({email:email.trim(),password});
+  if(loginError)setError(loginError.message);else setSession(data.session);
+  setBusy(false);
+ }
+
+ async function finishFirstAdmin(current:Session,code:string,personName:string){
+  const {data,error:fnError}=await supabase.functions.invoke("fieldflow-bootstrap",{
+   body:{full_name:personName.trim()},
+   headers:{"x-bootstrap-token":code.trim()}
+  });
+  if(fnError)throw fnError;
+  if(!data?.ok)throw new Error(data?.error||"First administrator setup failed.");
+  setMember({role:"admin",active:true,full_name:personName.trim()});
+  setError("");setNotice("First administrator account activated.");
+ }
+
+ async function handleFirstAdmin(e:FormEvent){
+  e.preventDefault();setBusy(true);setError("");setNotice("");
+  try{
+   const {data,error:signupError}=await supabase.auth.signUp({
+    email:email.trim(),password,
+    options:{data:{full_name:fullName.trim()}}
+   });
+   if(signupError)throw signupError;
+   if(!data.session){
+    setNotice("Account created. Verify your email, sign in, then complete first-admin setup with the same bootstrap code.");
+    setMode("login");
+   }else{
+    setSession(data.session);
+    await finishFirstAdmin(data.session,bootstrapCode,fullName);
+   }
+  }catch(e){setError(e instanceof Error?e.message:"Could not create the first administrator.");}
+  finally{setBusy(false);}
+ }
+
+ async function handleExistingBootstrap(e:FormEvent){
+  e.preventDefault();if(!session)return;setBusy(true);setError("");setNotice("");
+  try{await finishFirstAdmin(session,bootstrapCode,fullName||String(session.user.user_metadata?.full_name||""));}
+  catch(e){setError(e instanceof Error?e.message:"Administrator setup failed.");}
+  finally{setBusy(false);}
+ }
+
  if(loading)return <div className="boot"><div className="brand-mark">F</div><span>Loading Fieldflow…</span></div>;
- if(!session)return <main className="login-screen"><div className="login-brand"><div className="brand-mark">F</div><div><b>Fieldflow</b><small>AQUANIC OPERATIONS</small></div></div><section className="login-card"><div className="eyebrow">SECURE TEAM ACCESS</div><h1>Welcome back.</h1><p>Sign in with your Fieldflow account. Your role determines which operations you can access.</p><form onSubmit={login}><label>Email address<input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@aquanic.in"/></label><label>Password<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="Your password"/></label>{error&&<div className="error">{error}</div>}<button className="primary full" disabled={loginBusy}>{loginBusy?"Signing in…":"Sign in securely →"}</button></form><div className="login-foot">Authentication powered by Supabase Auth · No shared staff PINs</div></section></main>;
- if(!member)return <main className="login-screen"><div className="login-brand"><div className="brand-mark">F</div><div><b>Fieldflow</b><small>ACCESS CONTROL</small></div></div><section className="login-card"><div className="eyebrow">ACCOUNT FOUND</div><h1>Access not assigned.</h1><p>{error||"Your account is not yet assigned to a Fieldflow role."}</p><button className="secondary full" onClick={()=>supabase.auth.signOut()}>Sign out</button></section></main>;
+
+ if(!session)return <main className="login-screen">
+  <div className="login-brand"><div className="brand-mark">F</div><div><b>Fieldflow</b><small>AQUANIC OPERATIONS</small></div></div>
+  <section className="login-card">
+   <div className="eyebrow">{mode==="login"?"SECURE TEAM ACCESS":"ONE-TIME OWNER SETUP"}</div>
+   <h1>{mode==="login"?"Welcome back.":"Create first admin."}</h1>
+   <p>{mode==="login"?"Sign in with your Supabase account. Your assigned role controls access to Fieldflow.":"This setup works only while no Fieldflow member exists. It requires the one-time bootstrap code configured in Supabase Edge Function secrets."}</p>
+   <form onSubmit={mode==="login"?handleLogin:handleFirstAdmin}>
+    {mode==="first-admin"&&<label>Full name<input required minLength={2} value={fullName} onChange={e=>setFullName(e.target.value)} placeholder="Administrator name"/></label>}
+    <label>Email address<input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@aquanic.in"/></label>
+    <label>Password<input type="password" autoComplete={mode==="login"?"current-password":"new-password"} minLength={8} required value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters"/></label>
+    {mode==="first-admin"&&<label>One-time bootstrap code<input type="password" required minLength={32} value={bootstrapCode} onChange={e=>setBootstrapCode(e.target.value)} placeholder="Supabase bootstrap secret"/></label>}
+    {error&&<div className="error">{error}</div>}{notice&&<div className="callout">{notice}</div>}
+    <button className="primary full" disabled={busy}>{busy?"Please wait…":mode==="login"?"Sign in securely →":"Create administrator →"}</button>
+   </form>
+   <button className="text-switch" onClick={()=>{setMode(mode==="login"?"first-admin":"login");setError("");setNotice("");}}>{mode==="login"?"First-time setup? Create the first admin":"Already have an account? Sign in"}</button>
+   <div className="login-foot">Authentication and sessions powered by Supabase Auth</div>
+  </section>
+ </main>;
+
+ if(!member)return <main className="login-screen">
+  <div className="login-brand"><div className="brand-mark">F</div><div><b>Fieldflow</b><small>ACCESS CONTROL</small></div></div>
+  <section className="login-card">
+   <div className="eyebrow">SUPABASE ACCOUNT VERIFIED</div><h1>Finish administrator setup.</h1>
+   <p>{error||"This account is not assigned to a Fieldflow role. If this is the first administrator, enter the one-time bootstrap code."}</p>
+   <form onSubmit={handleExistingBootstrap}>
+    <label>Full name<input value={fullName} onChange={e=>setFullName(e.target.value)} placeholder={String(session.user.user_metadata?.full_name||"Full name")} minLength={2} required/></label>
+    <label>One-time bootstrap code<input type="password" minLength={32} required value={bootstrapCode} onChange={e=>setBootstrapCode(e.target.value)} placeholder="Supabase bootstrap secret"/></label>
+    {notice&&<div className="callout">{notice}</div>}{error&&<div className="error">{error}</div>}
+    <button className="primary full" disabled={busy}>{busy?"Verifying…":"Activate first administrator →"}</button>
+   </form>
+   <button className="text-switch" onClick={()=>supabase.auth.signOut()}>Sign out</button>
+  </section>
+ </main>;
+
  const can=(roles:FieldflowRole[])=>roles.includes(member.role)||member.role==="admin";
  const pageTitle=nav.find(x=>x.id===page)?.label||"Overview";
- return <div className="shell"><aside className="sidebar"><div className="side-brand"><div className="brand-mark">F</div><div><b>Fieldflow</b><small>AQUANIC OPERATIONS</small></div></div><div className="org-switch"><span className="org-dot"/> Aquanic Water <span className="chevron">⌄</span></div>{["WORKSPACE","OPERATIONS","FINANCE","SETTINGS"].map(group=><div className="nav-group" key={group}><div className="nav-label">{group}</div>{nav.filter(n=>n.group===group).map(n=><button key={n.id} onClick={()=>setPage(n.id)} className={page===n.id?"nav-item active":"nav-item"}><span className="nav-icon">{n.icon}</span>{n.label}{n.id==="orders"&&stats.pending>0&&<em>{stats.pending}</em>}</button>)}</div>)}<div className="side-bottom"><div className="user-mini"><div className="avatar">{name.slice(0,1).toUpperCase()}</div><div><b>{name}</b><small>{roleLabels[member.role]}</small></div><button title="Sign out" onClick={()=>supabase.auth.signOut()}>↪</button></div><div className="secure-note">● Secure Supabase session</div></div></aside>
- <main className="main"><header className="topbar"><button className="mobile-brand" onClick={()=>setPage("dashboard")}><span className="brand-mark">F</span> Fieldflow</button><div className="breadcrumbs">Aquanic <span>/</span> {pageTitle}</div><div className="top-right"><span className="live-dot">● Live workspace</span><button className="icon-btn" title="Refresh" onClick={()=>location.reload()}>↻</button><div className="avatar">{name.slice(0,1).toUpperCase()}</div></div></header><div className="content"><div className="page-head"><div><div className="eyebrow">AQUANIC · OPERATIONS PLATFORM</div><h1>{page==="dashboard"?"Good day, "+name.split(" ")[0]+".":pageTitle}</h1><p>{page==="dashboard"?"Here’s what is happening across your business today.":"Manage "+pageTitle.toLowerCase()+" from one connected workspace."}</p></div>{page==="orders"&&can(["manager","sales"])&&<button className="primary">＋ Create order</button>}</div>
- {page==="dashboard"?<><div className="metric-grid"><Metric label="Total orders" value={stats.orders.toString()} hint="All recorded orders" icon="▤"/><Metric label="Pending action" value={stats.pending.toString()} hint="Received, confirmed or preparing" icon="◷"/><Metric label="Customers" value={stats.customers.toString()} hint="Registered customer accounts" icon="♙"/><Metric label="Products" value={stats.products.toString()} hint="Active catalogue items" icon="▦"/></div><div className="dashboard-grid"><section className="panel"><div className="panel-head"><div><h2>Business modules</h2><p>Choose an operational area to continue.</p></div><span className="tag">ROLE BASED</span></div><div className="module-grid">{nav.filter(n=>n.id!=="dashboard"&&(n.id!=="accounts"||can(["accountant"]) )&&(n.id!=="inventory"||can(["inventory_manager","manager"]))&&(n.id!=="team"||can(["manager"])) ).map(n=><button className="module-card" key={n.id} onClick={()=>setPage(n.id)}><span className="module-icon">{n.icon}</span><b>{n.label}</b><small>Open module <span>→</span></small></button>)}</div></section><section className="panel"><div className="panel-head"><div><h2>System status</h2><p>Connected services and readiness.</p></div></div><div className="status-row"><span>Supabase Auth</span><b className="ok">Connected</b></div><div className="status-row"><span>Customer & orders</span><b className="ok">Connected</b></div><div className="status-row"><span>Inventory ledger</span><b className="pending">Setup required</b></div><div className="status-row"><span>WhatsApp event automation</span><b className="pending">Setup required</b></div><div className="status-row"><span>Accounting ledger</span><b className="pending">Setup required</b></div><div className="callout">Existing customer and order data is preserved. New modules will be enabled after their database migration is installed.</div></section></div></>:<section className="panel module-placeholder"><div className="module-icon large">{nav.find(n=>n.id===page)?.icon}</div><h2>{pageTitle}</h2><p>This module is being connected to the Fieldflow v2 data model. Existing Supabase orders, customers and WhatsApp integrations are being retained.</p><div className="status-row"><span>Signed in as</span><b>{name}</b></div><div className="status-row"><span>Access role</span><b>{roleLabels[member.role]}</b></div><div className="callout">The module will become available when its backend migration and secure API are deployed. No sample figures are shown as live business data.</div></section>}
- <footer>Fieldflow ERP <span>·</span> Asia/Kolkata <span>·</span> INR <span>·</span> FY 2026–27</footer></div></main></div>
+ return <div className="shell">
+  <aside className="sidebar">
+   <div className="side-brand"><div className="brand-mark">F</div><div><b>Fieldflow</b><small>AQUANIC OPERATIONS</small></div></div>
+   <div className="org-switch"><span className="org-dot"/> Aquanic Water <span className="chevron">⌄</span></div>
+   {["WORKSPACE","OPERATIONS","FINANCE","SETTINGS"].map(group=><div className="nav-group" key={group}><div className="nav-label">{group}</div>{nav.filter(n=>n.group===group).map(n=><button key={n.id} onClick={()=>setPage(n.id)} className={page===n.id?"nav-item active":"nav-item"}><span className="nav-icon">{n.icon}</span>{n.label}{n.id==="orders"&&stats.pending!=="—"&&stats.pending!=="0"&&<em>{stats.pending}</em>}</button>)}</div>)}
+   <div className="side-bottom"><div className="user-mini"><div className="avatar">{name.slice(0,1).toUpperCase()}</div><div><b>{name}</b><small>{roleLabels[member.role]}</small></div><button title="Sign out" onClick={()=>supabase.auth.signOut()}>↪</button></div><div className="secure-note">● Secure Supabase session</div></div>
+  </aside>
+  <main className="main">
+   <header className="topbar"><button className="mobile-brand" onClick={()=>setPage("dashboard")}><span className="brand-mark">F</span> Fieldflow</button><div className="breadcrumbs">Aquanic <span>/</span> {pageTitle}</div><div className="top-right"><span className="live-dot">● Live workspace</span><button className="icon-btn" title="Refresh" onClick={()=>location.reload()}>↻</button><div className="avatar">{name.slice(0,1).toUpperCase()}</div></div></header>
+   <div className="content">
+    <div className="page-head"><div><div className="eyebrow">AQUANIC · OPERATIONS PLATFORM</div><h1>{page==="dashboard"?"Good day, "+name.split(" ")[0]+".":pageTitle}</h1><p>{page==="dashboard"?"Your connected operations workspace.":"Manage "+pageTitle.toLowerCase()+" from one connected workspace."}</p></div>{page==="orders"&&can(["manager","sales"])&&<button className="primary">＋ Create order</button>}</div>
+    {page==="dashboard"?<><div className="metric-grid"><Metric label="Total orders" value={stats.orders} hint="Live figures will load through the secured API" icon="▤"/><Metric label="Pending action" value={stats.pending} hint="Received, confirmed or preparing" icon="◷"/><Metric label="Customers" value={stats.customers} hint="Registered customer accounts" icon="♙"/><Metric label="Products" value={stats.products} hint="Active catalogue items" icon="▦"/></div><div className="dashboard-grid"><section className="panel"><div className="panel-head"><div><h2>Business modules</h2><p>Choose an operational area to continue.</p></div><span className="tag">ROLE BASED</span></div><div className="module-grid">{nav.filter(n=>n.id!=="dashboard"&&(n.id!=="accounts"||can(["accountant"]))&&(n.id!=="inventory"||can(["inventory_manager","manager"]))&&(n.id!=="team"||can(["manager"]))).map(n=><button className="module-card" key={n.id} onClick={()=>setPage(n.id)}><span className="module-icon">{n.icon}</span><b>{n.label}</b><small>Open module <span>→</span></small></button>)}</div></section><section className="panel"><div className="panel-head"><div><h2>System status</h2><p>Connected services and readiness.</p></div></div><div className="status-row"><span>Supabase Auth</span><b className="ok">Connected</b></div><div className="status-row"><span>Customer & orders</span><b className="ok">Existing backend</b></div><div className="status-row"><span>Inventory ledger</span><b className="pending">In build</b></div><div className="status-row"><span>WhatsApp event automation</span><b className="pending">In build</b></div><div className="status-row"><span>Accounting ledger</span><b className="pending">In build</b></div><div className="callout">Existing Aquanic customer and order data is preserved. New modules will use verified stock and financial ledgers rather than sample balances.</div></section></div></>:<section className="panel module-placeholder"><div className="module-icon large">{nav.find(n=>n.id===page)?.icon}</div><h2>{pageTitle}</h2><p>This module is being connected to the Fieldflow v2 data model. Existing Supabase orders, customers and WhatsApp integrations are being retained.</p><div className="status-row"><span>Signed in as</span><b>{name}</b></div><div className="status-row"><span>Access role</span><b>{roleLabels[member.role]}</b></div><div className="callout">This module will activate after its secure API and data model are deployed. No sample figures are shown as live business data.</div></section>}
+    <footer>Fieldflow ERP <span>·</span> Asia/Kolkata <span>·</span> INR <span>·</span> FY 2026–27</footer>
+   </div>
+  </main>
+ </div>;
 }
 function Metric({label,value,hint,icon}:{label:string;value:string;hint:string;icon:string}){return <section className="metric-card"><div className="metric-top"><span>{label}</span><i>{icon}</i></div><strong>{value}</strong><small>{hint}</small></section>}
