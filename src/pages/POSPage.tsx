@@ -1,6 +1,7 @@
 import {useCallback,useEffect,useMemo,useState} from "react";
 import type {FormEvent} from "react";
 import {fieldflowApi} from "../lib/api";
+import type {FieldflowRole} from "../lib/supabase";
 type Product={id:string;sku:string;name:string;size_ltr:number;ground_price:number;first_floor_price:number;extra_floor_fee:number;above_ground_lift_price:number;no_lift_above_first_floor_fee:number;image_url:string|null};
 type Address={id:string;label:string|null;flat_number:string|null;floor_number:number;building_name:string;street_address:string;area:string|null;landmark:string|null;city:string;postal_code:string|null;latitude:number|null;longitude:number|null;lift_available:boolean;is_default:boolean};
 type Customer={id:string;full_name:string|null;whatsapp_number:string;addresses:Address[]};
@@ -11,9 +12,9 @@ function coordinatesFromLink(value:string):[number,number]|null{
  for(const p of patterns){const m=value.match(p);if(m){const lat=Number(m[1]),lon=Number(m[2]);if(lat>=-90&&lat<=90&&lon>=-180&&lon<=180)return [lat,lon]}}
  return null;
 }
-export default function POSPage(){
+export default function POSPage({role}:{role:FieldflowRole}){
  const [products,setProducts]=useState<Product[]>([]),[customers,setCustomers]=useState<Customer[]>([]),[cart,setCart]=useState<Cart>({});
- const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),[success,setSuccess]=useState<any>(null);
+ const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[mirroring,setMirroring]=useState(false),[error,setError]=useState(""),[success,setSuccess]=useState<any>(null);
  const [name,setName]=useState(""),[phone,setPhone]=useState(""),[customerSearch,setCustomerSearch]=useState(""),[selectedCustomer,setSelectedCustomer]=useState<Customer|null>(null);
  const [addressId,setAddressId]=useState(""),[addressLabel,setAddressLabel]=useState("Home"),[flat,setFlat]=useState(""),[building,setBuilding]=useState(""),[street,setStreet]=useState(""),[area,setArea]=useState(""),[landmark,setLandmark]=useState(""),[floor,setFloor]=useState("0"),[lift,setLift]=useState(false),[hasJar,setHasJar]=useState(false),[lat,setLat]=useState(""),[lon,setLon]=useState(""),[locationLink,setLocationLink]=useState(""),[instructions,setInstructions]=useState("");
  const [couponCode,setCouponCode]=useState(""),[couponApplied,setCouponApplied]=useState<{code:string;discount:number;name:string}|null>(null),[couponError,setCouponError]=useState("");
@@ -34,6 +35,7 @@ export default function POSPage(){
  const deposit=cartLines.filter(p=>p.size_ltr===20).reduce((s,p)=>s+(!hasJar?150*p.qty:0),0);
  const discount=couponApplied?.discount||0,total=Math.max(0,subtotal+floorHandling+deposit-discount);
  const suggestions=useMemo(()=>{const q=customerSearch.trim().toLowerCase(),digits=q.replace(/\D/g,"");if(q.length<1)return [];return customers.filter(c=>(c.full_name||"").toLowerCase().includes(q)||(digits.length>0&&c.whatsapp_number.includes(digits))).slice(0,7)},[customers,customerSearch]);
+ async function mirrorImages(){setMirroring(true);setError("");try{const result=await fieldflowApi<any>("mirror-product-images");const failed=(result.results||[]).filter((x:any)=>x.status==="failed");if(failed.length)setError("Some images could not be copied: "+failed.map((x:any)=>x.sku+": "+x.reason).join("; "));else setSuccess({order_number:"Product images",total_amount:0,coupon_discount:0});await refresh()}catch(e){setError(e instanceof Error?e.message:"Could not store product images in Supabase")}finally{setMirroring(false)}}
  function change(sku:string,delta:number){setCart(v=>({...v,[sku]:Math.max(0,Math.min(50,(v[sku]||0)+delta))}));setCouponApplied(null);setCouponError("")}
  function selectAddress(a:Address){setAddressId(a.id);setAddressLabel(a.label||"Home");setFlat(a.flat_number||"");setBuilding(a.building_name||"");setStreet(a.street_address||"");setArea(a.area||"");setLandmark(a.landmark||"");setFloor(String(a.floor_number||0));setLift(!!a.lift_available);setLat(a.latitude==null?"":String(a.latitude));setLon(a.longitude==null?"":String(a.longitude));setLocationLink(a.latitude!=null&&a.longitude!=null?"https://www.google.com/maps?q="+a.latitude+","+a.longitude:"")}
  function applyCustomer(c:Customer){setSelectedCustomer(c);setName(c.full_name||"");setPhone(c.whatsapp_number);setCustomerSearch("");const saved=[...(c.addresses||[])].sort((a,b)=>Number(b.is_default)-Number(a.is_default))[0];if(saved)selectAddress(saved);else newAddress()}
@@ -49,13 +51,13 @@ export default function POSPage(){
   const result=await fieldflowApi<any>("create-order",{payload});setSuccess(result);setCart({});setCouponCode("");setCouponApplied(null);setCouponError("");setName("");setPhone("");setCustomerSearch("");setSelectedCustomer(null);newAddress();setHasJar(false);setInstructions("");
  }catch(e){setError(e instanceof Error?e.message:"Could not create order")}finally{setBusy(false)}}
  return <div className="module-page pos-page">
-  <div className="module-toolbar"><div><h2>Point of sale</h2><p>Fast counter billing with customer history, saved locations and live price breakdown.</p></div><button className="secondary" onClick={()=>void refresh()}>↻ Refresh products</button></div>
+  <div className="module-toolbar"><div><h2>Point of sale</h2><p>Fast counter billing with customer history, saved locations and live price breakdown.</p></div><div className="toolbar-actions">{(role==="admin"||role==="manager")&&<button className="secondary" onClick={()=>void mirrorImages()} disabled={mirroring}>{mirroring?"Storing images…":"Store product images in Supabase"}</button>}<button className="secondary" onClick={()=>void refresh()}>↻ Refresh products</button></div></div>
   {error&&<div className="error inline-error">{error}</div>}{success&&<div className="success-note">Order {success.order_number} created · Total {money(success.total_amount)} · {success.coupon_discount?"Coupon saved "+money(success.coupon_discount)+" · ":""}Order is ready for confirmation.</div>}
   <form onSubmit={submit} className="pos-layout">
    <section className="pos-products">
     <div className="panel"><div className="panel-head"><div><h2>Product catalogue</h2><p>Tap a product or use + / − to build the bill. Product photos are shown in the catalogue.</p></div><span className="tag">{products.length} PRODUCTS</span></div>
      {loading?<div className="empty-state">Loading products…</div>:<div className="pos-product-grid">{products.map(p=><article className={"pos-product pos-product-large "+((cart[p.sku]||0)>0?"in-cart":"")} key={p.id}>
-      <div className="pos-product-photo">{p.image_url?<img src={p.image_url} alt={p.name} loading="lazy" onError={e=>{(e.currentTarget as HTMLImageElement).style.visibility="hidden"}}/>:<span>💧</span>}</div>
+      <div className="pos-product-photo">{p.image_url&&<img src={p.image_url} alt={p.name} loading="lazy" onError={e=>{(e.currentTarget as HTMLImageElement).style.display="none";const fallback=e.currentTarget.parentElement?.querySelector(".pos-product-image-fallback") as HTMLElement|null;if(fallback)fallback.style.display="grid"}}/>}<span className="pos-product-image-fallback" style={{display:p.image_url?"none":"grid"}}>💧</span></div>
       <div className="pos-product-info"><b>{p.name}</b><small>{p.size_ltr}L · {p.sku}</small><strong>{money(p.ground_price)} <small>starting price</small></strong></div>
       <div className="quantity-stepper"><button type="button" aria-label={"Remove "+p.name} onClick={()=>change(p.sku,-1)}>−</button><b>{cart[p.sku]||0}</b><button type="button" aria-label={"Add "+p.name} onClick={()=>change(p.sku,1)}>＋</button></div>
      </article>)}</div>}
