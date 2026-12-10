@@ -11,17 +11,24 @@ const money=(n:number)=>"₹"+Number(n||0).toLocaleString("en-IN",{maximumFracti
 const purposes=[["order_payment","Customer order payment"],["jar_deposit","Customer jar deposit"],["staff_deposit","Staff cash deposit"],["supplier_payment","Supplier payment"],["expense","Operating expense"],["commission_accrual","Staff commission accrued"],["commission_paid","Staff commission paid"],["customer_refund","Customer deposit refund"]];
 
 function downloadPaymentReceipt(p:Payment){
- downloadPdf({filename:"Aquanic-Receipt-"+p.receipt_number,title:"Payment Receipt",subtitle:p.receipt_number,lines:[
+ downloadPdf({filename:"Aquanic-Receipt-"+p.receipt_number,title:"Official Payment Receipt",subtitle:"Receipt "+p.receipt_number,lines:[
+  "RECEIPT DETAILS",
   "Receipt number: "+p.receipt_number,
-  "Date: "+new Date(p.created_at).toLocaleString("en-IN"),
-  "Party: "+(p.customer?.full_name||p.party_type),
+  "Date and time: "+new Date(p.created_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}),
+  "Customer / party: "+(p.customer?.full_name||p.party_type),
+  "",
+  "PAYMENT DETAILS",
   "Purpose: "+p.purpose.replaceAll("_"," "),
   "Payment mode: "+p.payment_mode.toUpperCase(),
-  "Status: "+p.status.toUpperCase(),
-  "Amount received: "+money(Number(p.amount||0)),
-  "Description: "+(p.description||"-"),
+  "Transaction status: "+p.status.toUpperCase(),
+  "Reference: "+(p.description||"-"),
   "",
-  "This receipt reflects the current transaction status in Fieldflow."
+  "AMOUNT RECEIVED",
+  "TOTAL RECEIVED: "+money(Number(p.amount||0)),
+  "",
+  "Thank you for choosing Aquanic Water.",
+  "Freshness in Every Drop.",
+  "This is a system-generated receipt from Fieldflow ERP."
  ]});
 }
 function downloadPartyLedger(ledgerKind:string,ledgerParty:string,ledger:Entry[]){
