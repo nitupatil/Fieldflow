@@ -443,7 +443,7 @@ Deno.serve(async(req:Request)=>{
   if(action==="invite-member"){
    if(role!=="admin")return json({error:"Only the administrator can invite team members"},403);
    const name=String(body.full_name||"").trim(),email=String(body.email||"").trim().toLowerCase(),newRole=String(body.role||"");
-   if(name.length<2||!/^\S+@\S+\.\S+$/.test(email)||!roles.includes(newRole)||newRole==="admin")return json({error:"Enter a valid name, email and non-admin role"},400);
+   if(name.length<2||!/^\S+@\S+\.\S+$/.test(email)||!roles.includes(newRole))return json({error:"Enter a valid name, email and role"},400);
    const {data:invited,error:inviteError}=await db.auth.admin.inviteUserByEmail(email,{data:{full_name:name}});
    if(inviteError)throw inviteError;if(!invited.user)return json({error:"Invitation was not created"},500);
    const {error:memberInsertError}=await db.from("fieldflow_members").insert({user_id:invited.user.id,full_name:name,role:newRole,active:true,created_by:actor.id});
@@ -460,6 +460,14 @@ Deno.serve(async(req:Request)=>{
    if(body.role!==undefined){const nextRole=String(body.role);if(!roles.includes(nextRole))return json({error:"Invalid role"},400);updates.role=nextRole;}
    if(body.full_name!==undefined)updates.full_name=String(body.full_name).trim();
    if(!Object.keys(updates).length)return json({error:"No changes provided"},400);
+   const {data:target,error:targetError}=await db.from("fieldflow_members").select("user_id,role,active").eq("user_id",id).maybeSingle();
+   if(targetError)throw targetError;if(!target)return json({error:"Team member not found"},404);
+   const removingAdmin=target.role==="admin"&&(updates.active===false||(typeof updates.role==="string"&&updates.role!=="admin"));
+   if(removingAdmin){
+    const {count,error:countError}=await db.from("fieldflow_members").select("user_id",{count:"exact",head:true}).eq("role","admin").eq("active",true).neq("user_id",id);
+    if(countError)throw countError;
+    if((count||0)<1)return json({error:"At least one other active administrator must remain before this account can be deactivated or changed."},409);
+   }
    const {data,error}=await db.from("fieldflow_members").update({...updates,updated_at:new Date().toISOString()}).eq("user_id",id).select().maybeSingle();
    if(error)throw error;if(!data)return json({error:"Team member not found"},404);return json({member:data});
   }
