@@ -37,7 +37,7 @@ Deno.serve(async(req:Request)=>{
     db.from("fieldflow_inventory_summary").select("*").order("name")
    ]);
    for(const r of [orders,customers,products,pending,inventory])if(r.error)throw r.error;
-   return json({stats:{orders:orders.count||0,customers:customers.count||0,products:products.count||0,pending:pending.count||0},inventory:inventory.data||[]});
+   return json({stats:{orders:orders.count||0,customers:customers.count||0,products:products.count||0,pending:pending.count||0},inventory:role==="delivery_staff"?[]:(inventory.data||[])});
   }
 
   if(action==="list-orders"){
@@ -83,6 +83,14 @@ Deno.serve(async(req:Request)=>{
    if(!/^\d{8,15}$/.test(phone)||name.length<2)return json({error:"Enter a valid name and WhatsApp number"},400);
    const {data,error}=await db.from("aquanic_customers").upsert({whatsapp_number:phone,full_name:name},{onConflict:"whatsapp_number"}).select().single();
    if(error)throw error;return json({customer:data});
+  }
+
+  if(action==="create-inventory-item"){
+   if(deny(["inventory_manager","manager"]))return json({error:"Only inventory managers can add items"},403);
+   const sku=String(body.sku||"").trim().toUpperCase(),name=String(body.name||"").trim(),unit=String(body.unit_label||"piece").trim();
+   if(!/^[A-Z0-9_-]{2,40}$/.test(sku)||name.length<2||unit.length<2)return json({error:"Enter a valid SKU, item name and unit"},400);
+   const {data,error}=await db.from("fieldflow_inventory_items").insert({sku,name,category:String(body.category||"container"),unit_label:unit,is_returnable:body.is_returnable!==false,tracks_condition:body.tracks_condition!==false,reorder_level:Math.max(0,Number(body.reorder_level||0))}).select().single();
+   if(error)throw error;return json({item:data},201);
   }
 
   if(action==="list-inventory"){
