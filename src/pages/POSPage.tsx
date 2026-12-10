@@ -18,6 +18,7 @@ export default function POSPage({role}:{role:FieldflowRole}){
  const [name,setName]=useState(""),[phone,setPhone]=useState(""),[customerSearch,setCustomerSearch]=useState(""),[selectedCustomer,setSelectedCustomer]=useState<Customer|null>(null);
  const [addressId,setAddressId]=useState(""),[addressLabel,setAddressLabel]=useState("Home"),[flat,setFlat]=useState(""),[building,setBuilding]=useState(""),[street,setStreet]=useState(""),[area,setArea]=useState(""),[landmark,setLandmark]=useState(""),[floor,setFloor]=useState("0"),[lift,setLift]=useState(false),[expectedEmptyJars,setExpectedEmptyJars]=useState(0),[lat,setLat]=useState(""),[lon,setLon]=useState(""),[locationLink,setLocationLink]=useState(""),[instructions,setInstructions]=useState("");
  const [couponCode,setCouponCode]=useState(""),[couponApplied,setCouponApplied]=useState<{code:string;discount:number;name:string}|null>(null),[couponError,setCouponError]=useState("");
+ const [showAddressModal,setShowAddressModal]=useState(false),[showBillModal,setShowBillModal]=useState(false);
  const refresh=useCallback(async()=>{setLoading(true);setError("");try{const [p,c]=await Promise.all([fieldflowApi<{products:Product[]}>("list-products"),fieldflowApi<{customers:Customer[]}>("list-customers")]);setProducts(p.products||[]);setCustomers(c.customers||[])}catch(e){setError(e instanceof Error?e.message:"Could not load POS catalogue and customers")}finally{setLoading(false)}},[]);
  useEffect(()=>{void refresh()},[refresh]);
  const floorNum=Math.max(0,Number(floor)||0);
@@ -54,20 +55,28 @@ export default function POSPage({role}:{role:FieldflowRole}){
   const result=await fieldflowApi<any>("create-order",{payload});setSuccess(result);setCart({});setCouponCode("");setCouponApplied(null);setCouponError("");setName("");setPhone("");setCustomerSearch("");setSelectedCustomer(null);newAddress();setExpectedEmptyJars(0);setInstructions("");
  }catch(e){setError(e instanceof Error?e.message:"Could not create order")}finally{setBusy(false)}}
  return <div className="module-page pos-page">
-  <div className="module-toolbar"><div><h2>Point of sale</h2><p>Fast counter billing with customer history, saved locations and live price breakdown.</p></div><div className="toolbar-actions">{(role==="admin"||role==="manager")&&<button className="secondary" onClick={()=>void mirrorImages()} disabled={mirroring}>{mirroring?"Storing images…":"Store product images in Supabase"}</button>}<button className="secondary" onClick={()=>void refresh()}>↻ Refresh products</button></div></div>
+  <div className="module-toolbar"><div><h2>Point of sale</h2><p>Select products first, then add the delivery address and review the live bill.</p></div><div className="toolbar-actions">{(role==="admin"||role==="manager")&&<button className="secondary" onClick={()=>void mirrorImages()} disabled={mirroring}>{mirroring?"Storing images…":"Store product images in Supabase"}</button>}<button className="secondary" onClick={()=>void refresh()}>↻ Refresh products</button></div></div>
   {error&&<div className="error inline-error">{error}</div>}{success&&<div className="success-note">Order {success.order_number} created · Total {money(success.total_amount)} · {success.coupon_discount?"Coupon saved "+money(success.coupon_discount)+" · ":""}Order is ready for confirmation.</div>}
-  <form onSubmit={submit} className="pos-layout">
-   <section className="pos-products">
-    <div className="panel"><div className="panel-head"><div><h2>Product catalogue</h2><p>Tap a product or use + / − to build the bill. Product photos are shown in the catalogue.</p></div><span className="tag">{products.length} PRODUCTS</span></div>
-     {loading?<div className="empty-state">Loading products…</div>:<div className="pos-product-grid">{products.map(p=><article className={"pos-product pos-product-large "+((cart[p.sku]||0)>0?"in-cart":"")} key={p.id}>
-      <div className="pos-product-photo">{p.image_url&&<img src={p.image_url} alt={p.name} loading="lazy" onError={e=>{(e.currentTarget as HTMLImageElement).style.display="none";const fallback=e.currentTarget.parentElement?.querySelector(".pos-product-image-fallback") as HTMLElement|null;if(fallback)fallback.style.display="grid"}}/>}<span className="pos-product-image-fallback" style={{display:p.image_url?"none":"grid"}}>💧</span></div>
-      <div className="pos-product-info"><b>{p.name}</b><small>{p.size_ltr}L · {p.sku}</small><strong>{money(p.ground_price)} <small>starting price</small></strong>{(role==="admin"||role==="manager")&&<label className="product-image-upload">{uploadingProduct===p.id?"Uploading photo…":"Upload / replace photo"}<input type="file" accept="image/png,image/jpeg,image/webp" disabled={!!uploadingProduct} onChange={e=>{const file=e.target.files?.[0];if(file)void uploadProductImage(p,file);e.currentTarget.value=""}}/></label>}</div>
-      <div className="quantity-stepper"><button type="button" aria-label={"Remove "+p.name} onClick={()=>change(p.sku,-1)}>−</button><b>{cart[p.sku]||0}</b><button type="button" aria-label={"Add "+p.name} onClick={()=>change(p.sku,1)}>＋</button></div>
-     </article>)}</div>}
-    </div>
-    <section className="panel"><div className="panel-head"><div><h2>Customer & delivery details</h2><p>Search by name or phone to load existing customer details and saved locations.</p></div></div>
+  <form onSubmit={submit} className="pos-flow-form">
+   <section className="panel pos-catalogue-panel">
+    <div className="panel-head"><div><span className="pos-step-kicker">STEP 1 · BUILD YOUR ORDER</span><h2>Choose products</h2><p>Tap a product to add it. Adjust quantities with + and −. Product photos are shown in full.</p></div><span className="tag">{products.length} PRODUCTS</span></div>
+    {loading?<div className="empty-state">Loading products…</div>:<div className="pos-product-grid">{products.map(p=><article className={"pos-product pos-product-large "+((cart[p.sku]||0)>0?"in-cart":"")} key={p.id}>
+     <div className="pos-product-photo">{p.image_url&&<img src={p.image_url} alt={p.name} loading="lazy" onError={e=>{(e.currentTarget as HTMLImageElement).style.display="none";const fallback=e.currentTarget.parentElement?.querySelector(".pos-product-image-fallback") as HTMLElement|null;if(fallback)fallback.style.display="grid"}}/>}<span className="pos-product-image-fallback" style={{display:p.image_url?"none":"grid"}}>💧</span>{(cart[p.sku]||0)>0&&<span className="pos-selected-count">{cart[p.sku]} selected</span>}</div>
+     <div className="pos-product-info"><b>{p.name}</b><small>{p.size_ltr}L · {p.sku}</small><strong>{money(p.ground_price)} <small>starting price</small></strong>{(role==="admin"||role==="manager")&&<label className="product-image-upload">{uploadingProduct===p.id?"Uploading photo…":"Upload / replace photo"}<input type="file" accept="image/png,image/jpeg,image/webp" disabled={!!uploadingProduct} onChange={e=>{const file=e.target.files?.[0];if(file)void uploadProductImage(p,file);e.currentTarget.value=""}}/></label>}</div>
+     <div className="quantity-stepper"><button type="button" aria-label={"Remove "+p.name} onClick={()=>change(p.sku,-1)}>−</button><b>{cart[p.sku]||0}</b><button type="button" aria-label={"Add "+p.name} onClick={()=>change(p.sku,1)}>＋</button></div>
+    </article>)}</div>}
+   </section>
+   <div className="pos-flow-bottom">
+    <div className="pos-flow-summary"><span className="pos-cart-bubble">🛒</span><div><b>{cartLines.reduce((s,p)=>s+p.qty,0)} items selected</b><small>{money(total)} estimated total · updates live</small></div></div>
+    <button type="button" className="secondary pos-view-bill" onClick={()=>setShowBillModal(true)} disabled={!cartLines.length}>View live bill</button>
+    <button type="button" className="primary pos-continue" onClick={()=>{setError("");setShowAddressModal(true)}} disabled={!cartLines.length}>Add delivery address <span>→</span></button>
+   </div>
+
+   {showAddressModal&&<div className="pos-modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setShowAddressModal(false)}}><section className="pos-modal pos-address-modal" role="dialog" aria-modal="true" aria-labelledby="pos-address-title">
+    <div className="pos-modal-head"><div><span className="pos-step-kicker">STEP 2 · DELIVERY DETAILS</span><h2 id="pos-address-title">Where should we deliver?</h2><p>Find a customer, choose a saved address or add a new location.</p></div><button type="button" className="pos-modal-close" onClick={()=>setShowAddressModal(false)} aria-label="Close">×</button></div>
+    <div className="pos-modal-content">
      <div className="pos-form-grid">
-      <label className="wide-field customer-autocomplete">Find existing customer<input value={customerSearch} onChange={e=>setCustomerSearch(e.target.value)} placeholder="Start typing customer name or mobile number…" autoComplete="off"/>{suggestions.length>0&&<div className="customer-suggestions">{suggestions.map(c=><button type="button" key={c.id} onClick={()=>applyCustomer(c)}><b>{c.full_name||"Customer"}</b><span>{c.whatsapp_number}</span><small>{c.addresses?.length||0} saved locations</small></button>)}</div>}</label>
+      <label className="wide-field customer-autocomplete">Find existing customer<input value={customerSearch} onChange={e=>setCustomerSearch(e.target.value)} placeholder="Search customer name or mobile number…" autoComplete="off"/>{suggestions.length>0&&<div className="customer-suggestions">{suggestions.map(c=><button type="button" key={c.id} onClick={()=>applyCustomer(c)}><b>{c.full_name||"Customer"}</b><span>{c.whatsapp_number}</span><small>{c.addresses?.length||0} saved locations</small></button>)}</div>}</label>
       {selectedCustomer&&<div className="wide-field selected-customer"><b>Selected: {selectedCustomer.full_name||"Customer"}</b><span>{selectedCustomer.whatsapp_number}</span><button type="button" className="text-switch" onClick={()=>{setSelectedCustomer(null);setAddressId("")}}>Use as a new customer instead</button></div>}
       <label>Customer name<input required minLength={2} value={name} onChange={e=>setName(e.target.value)} placeholder="Full name"/></label>
       <label>WhatsApp number<input required type="tel" value={phone} onChange={e=>setPhone(e.target.value)} placeholder="919XXXXXXXXX"/></label>
@@ -88,19 +97,24 @@ export default function POSPage({role}:{role:FieldflowRole}){
       <label>Longitude<input required value={lon} onChange={e=>setLon(e.target.value)} placeholder="73.8…"/></label>
       <label className="wide-field">Delivery instructions<input value={instructions} onChange={e=>setInstructions(e.target.value)} placeholder="Call on arrival, floor details…"/></label>
      </div>
-    </section>
-   </section>
-   <aside className="panel pos-bill"><div className="panel-head"><div><h2>Current bill</h2><p>Floor charges and jar deposits are shown separately.</p></div></div>
-    {cartLines.length===0?<div className="empty-state">Select products to start the bill.</div>:cartLines.map(p=><div className="bill-line bill-product-line" key={p.id}><span>{p.name} × {p.qty}<small>{money(p.unitPrice)} each</small></span><b>{money(p.lineTotal)}</b></div>)}
-    <div className="bill-line"><span>Product subtotal</span><b>{money(subtotal)}</b></div>
-    <div className="bill-line"><span>Floor handling <small>₹5 per floor above first floor</small></span><b>{money(floorHandling)}</b></div>
-    <div className="bill-line"><span>New jar refundable deposit <small>{expectedJars+" empty jars expected · ₹150 per new jar"}</small></span><b>{money(deposit)}</b></div>
-    <div className="coupon-apply"><label>Coupon code<input value={couponCode} onChange={e=>{setCouponCode(e.target.value.toUpperCase());setCouponApplied(null);setCouponError("")}} placeholder="Enter coupon code"/></label><button type="button" className="secondary" onClick={()=>void applyCoupon()} disabled={!couponCode||!cartLines.length}>Apply</button>{couponApplied&&<div className="coupon-success">✓ {couponApplied.name} applied · −{money(couponApplied.discount)}</div>}{couponError&&<small className="error">{couponError}</small>}</div>
-    {couponApplied&&<div className="bill-line"><span>Coupon discount ({couponApplied.code})</span><b>−{money(discount)}</b></div>}
-    <div className="bill-total"><span>Total payable</span><strong>{money(total)}</strong></div>
-    <button className="primary full pos-submit" disabled={busy||cartLines.length===0}>{busy?"Creating order…":"Create order →"}</button>
-    <small className="bill-note">Server rechecks coupon limits, service area, pricing and refundable deposits. The first floor is excluded from the ₹5 per-floor handling charge.</small>
-   </aside>
+    </div>
+    <div className="pos-modal-footer"><div className="pos-footer-total"><small>Estimated total</small><b>{money(total)}</b></div><button type="button" className="secondary" onClick={()=>setShowBillModal(true)} disabled={!cartLines.length}>Review bill</button><button type="submit" className="primary" disabled={busy||!cartLines.length}>{busy?"Creating order…":"Create order →"}</button></div>
+   </section></div>}
+
+   {showBillModal&&<div className="pos-modal-backdrop pos-bill-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setShowBillModal(false)}}><section className="pos-modal pos-live-bill-modal" role="dialog" aria-modal="true" aria-labelledby="pos-bill-title">
+    <div className="pos-modal-head"><div><span className="pos-step-kicker">LIVE PRICE BREAKDOWN</span><h2 id="pos-bill-title">Your current bill</h2><p>Updates instantly when product quantity, floor or jar return changes.</p></div><button type="button" className="pos-modal-close" onClick={()=>setShowBillModal(false)} aria-label="Close">×</button></div>
+    <div className="pos-modal-content pos-bill-content">
+     {cartLines.length===0?<div className="empty-state">Select products to start the bill.</div>:cartLines.map(p=><div className="bill-line bill-product-line" key={p.id}><span>{p.name} × {p.qty}<small>{money(p.unitPrice)} each</small></span><b>{money(p.lineTotal)}</b></div>)}
+     <div className="bill-line"><span>Product subtotal</span><b>{money(subtotal)}</b></div>
+     <div className="bill-line"><span>Floor handling <small>₹5 per floor above first floor</small></span><b>{money(floorHandling)}</b></div>
+     <div className="bill-line"><span>New jar refundable deposit <small>{expectedJars+" empty jars expected · ₹150 per new jar"}</small></span><b>{money(deposit)}</b></div>
+     <div className="coupon-apply"><label>Coupon code<input value={couponCode} onChange={e=>{setCouponCode(e.target.value.toUpperCase());setCouponApplied(null);setCouponError("")}} placeholder="Enter coupon code"/></label><button type="button" className="secondary" onClick={()=>void applyCoupon()} disabled={!couponCode||!cartLines.length}>Apply</button>{couponApplied&&<div className="coupon-success">✓ {couponApplied.name} applied · −{money(couponApplied.discount)}</div>}{couponError&&<small className="error">{couponError}</small>}</div>
+     {couponApplied&&<div className="bill-line"><span>Coupon discount ({couponApplied.code})</span><b>−{money(discount)}</b></div>}
+     <div className="bill-total"><span>Total payable</span><strong>{money(total)}</strong></div>
+     <small className="bill-note">Server rechecks coupon limits, service area, pricing and refundable deposits. First floor is excluded from the ₹5 per-floor handling charge.</small>
+    </div>
+    <div className="pos-modal-footer"><div className="pos-footer-total"><small>Total payable</small><b>{money(total)}</b></div><button type="button" className="secondary" onClick={()=>setShowBillModal(false)}>Back to order</button>{showAddressModal&&<button type="button" className="primary" onClick={()=>setShowBillModal(false)}>Continue address →</button>}</div>
+   </section></div>}
   </form>
  </div>;
 }
