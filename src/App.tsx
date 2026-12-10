@@ -63,6 +63,18 @@ export default function App(){
   return()=>{live=false};
  },[session]);
 
+ useEffect(()=>{
+  if(!session||!member)return;
+  let live=true;
+  supabase.functions.invoke("fieldflow-api",{body:{action:"dashboard"}}).then(({data,error})=>{
+   if(!live)return;
+   if(error||data?.error){setError(data?.error||error?.message||"Dashboard data is temporarily unavailable");return}
+   const s=data.stats||{};
+   setStats({orders:String(s.orders??"—"),customers:String(s.customers??"—"),products:String(s.products??"—"),pending:String(s.pending??"—")});
+  }).catch(e=>{if(live)setError(e instanceof Error?e.message:"Dashboard data unavailable")});
+  return()=>{live=false};
+ },[session,member]);
+
  async function handleLogin(e:FormEvent){
   e.preventDefault();setBusy(true);setError("");setNotice("");
   const {data,error:loginError}=await supabase.auth.signInWithPassword({email:email.trim(),password});
@@ -162,15 +174,4 @@ export default function App(){
   </main>
  </div>;
 }
-function Metric({label,value,hint,icon}:{label:string;value:string;hint:string;icon:string}){return <section className="metric-card"><div className="metric-top"><span>{label}</span><i>{icon}</i></div><strong>{value}</strong><small>{hint}</small></section>} useEffect(()=>{
-  if(!session||!member)return;
-  let live=true;
-  supabase.functions.invoke("fieldflow-api",{body:{action:"dashboard"}}).then(({data,error})=>{
-   if(!live)return;
-   if(error||data?.error){setError(data?.error||error?.message||"Dashboard data is temporarily unavailable");return}
-   const s=data.stats||{};
-   setStats({orders:String(s.orders??"—"),customers:String(s.customers??"—"),products:String(s.products??"—"),pending:String(s.pending??"—")});
-  }).catch(e=>{if(live)setError(e instanceof Error?e.message:"Dashboard data unavailable")});
-  return()=>{live=false};
- },[session,member]);
-
+function Metric({label,value,hint,icon}:{label:string;value:string;hint:string;icon:string}){return <section className="metric-card"><div className="metric-top"><span>{label}</span><i>{icon}</i></div><strong>{value}</strong><small>{hint}</small></section>}
