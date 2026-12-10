@@ -263,6 +263,30 @@ Deno.serve(async(req:Request)=>{
    return json({ok:true,journal_id:journal.journal_id,payment_id:id});
   }
 
+  if(action==="list-leads"){
+   if(deny(["manager","sales","viewer"]))return json({error:"Not authorised"},403);
+   const {data,error}=await db.from("aquanic_leads").select("id,lead_status,wants_daily_delivery,daily_20l_quantity,daily_5l_quantity,preferred_delivery_time,preferred_start_date,notes,created_at,customer:aquanic_customers(id,full_name,whatsapp_number),address:aquanic_addresses(id,area,building_name,street_address,city)").order("created_at",{ascending:false}).limit(500);
+   if(error)throw error;return json({leads:data||[]});
+  }
+
+  if(action==="create-lead"){
+   if(deny(["manager","sales"]))return json({error:"Not authorised"},403);
+   const name=String(body.full_name||"").trim(),phone=String(body.whatsapp_number||"").replace(/\D/g,"");
+   if(name.length<2||!/^\d{8,15}$/.test(phone))return json({error:"Enter a valid name and WhatsApp number"},400);
+   const {data:customer,error:customerError}=await db.from("aquanic_customers").upsert({full_name:name,whatsapp_number:phone},{onConflict:"whatsapp_number"}).select("id").single();
+   if(customerError)throw customerError;
+   const {data:lead,error}=await db.from("aquanic_leads").insert({customer_id:customer.id,lead_status:"new",wants_daily_delivery:body.wants_daily_delivery===true,daily_20l_quantity:Math.max(0,Number(body.daily_20l_quantity||0)),daily_5l_quantity:Math.max(0,Number(body.daily_5l_quantity||0)),preferred_delivery_time:body.preferred_delivery_time||null,preferred_start_date:body.preferred_start_date||null,notes:String(body.notes||"").slice(0,2000)}).select().single();
+   if(error)throw error;return json({lead},201);
+  }
+
+  if(action==="update-lead-status"){
+   if(deny(["manager","sales"]))return json({error:"Not authorised"},403);
+   const id=String(body.lead_id||""),status=String(body.lead_status||"");
+   if(!id||!["new","contacted","converted","inactive"].includes(status))return json({error:"Invalid lead status"},400);
+   const {data,error}=await db.from("aquanic_leads").update({lead_status:status,updated_at:new Date().toISOString()}).eq("id",id).select("id,lead_status").maybeSingle();
+   if(error)throw error;if(!data)return json({error:"Lead not found"},404);return json({lead:data});
+  }
+
   if(action==="list-customers"){
    if(deny(["manager","sales","delivery_manager","accountant","viewer"]))return json({error:"Not authorised"},403);
    const {data,error}=await db.from("aquanic_customers").select("id,whatsapp_number,full_name,created_at,addresses:aquanic_addresses(id,label,flat_number,floor_number,building_name,street_address,area,landmark,city,postal_code,latitude,longitude,lift_available,is_default)").order("created_at",{ascending:false}).limit(500);
