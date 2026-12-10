@@ -82,6 +82,22 @@ Deno.serve(async(req:Request)=>{
    return json({stats:{orders:orders.count||0,customers:customers.count||0,products:products.count||0,pending:pending.count||0},inventory:role==="delivery_staff"?[]:(inventory.data||[])});
   }
 
+  if(action==="list-products"){
+   if(deny(["manager","sales","delivery_manager","delivery_staff","inventory_manager","accountant","viewer"]))return json({error:"Not authorised"},403);
+   const {data,error}=await db.from("aquanic_products").select("id,sku,name,size_ltr,ground_price,first_floor_price,extra_floor_fee,above_ground_lift_price,no_lift_above_first_floor_fee,image_url,active").eq("active",true).order("sort_order");
+   if(error)throw error;return json({products:data||[]});
+  }
+
+  if(action==="create-order"){
+   if(deny(["manager","sales"]))return json({error:"Not authorised"},403);
+   const payload=body.payload;
+   if(!payload||typeof payload!=="object")return json({error:"Order details are required"},400);
+   const {data,error}=await db.rpc("create_aquanic_store_order",{payload});
+   if(error)return json({error:error.message},400);
+   if(data?.order_id)await db.from("aquanic_orders").update({source:"pos"}).eq("id",data.order_id);
+   return json(data||{ok:true},201);
+  }
+
   if(action==="list-orders"){
    if(deny(["manager","sales","delivery_manager","delivery_staff","viewer"]))return json({error:"Not authorised"},403);
    let q=db.from("aquanic_orders").select("id,order_number,status,source,subtotal,delivery_fee,total_amount,jar_deposit_amount,payment_method,delivery_date,delivery_time_preference,delivery_location_url,customer_note,customer_phone_snapshot,created_at,assigned_to,assigned_at,confirmed_at,customer:aquanic_customers!aquanic_orders_customer_id_fkey(id,whatsapp_number,full_name),address:aquanic_addresses!aquanic_orders_address_id_fkey(id,flat_number,floor_number,building_name,street_address,area,landmark,city,postal_code,latitude,longitude,lift_available,distance_km,delivery_instructions),items:aquanic_order_items(id,product_id,product_name_snapshot,size_ltr_snapshot,quantity,unit_price,line_total)").order("created_at",{ascending:false}).limit(200);
