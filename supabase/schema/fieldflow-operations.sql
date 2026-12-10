@@ -351,3 +351,52 @@ grant execute on function private.queue_fieldflow_inventory_whatsapp_event() to 
 drop trigger if exists fieldflow_inventory_whatsapp_event on public.fieldflow_inventory_movements;
 create trigger fieldflow_inventory_whatsapp_event after update of status on public.fieldflow_inventory_movements
 for each row execute function private.queue_fieldflow_inventory_whatsapp_event();
+
+-- Order invoices are posted on order creation; cancellation posts a reversing journal.
+create or replace function private.post_aquanic_order_accounting()
+returns trigger language plpgsql security definer set search_path=''
+as $$
+declare ar_id uuid; sales_id uuid; delivery_id uuid; deposit_id uuid; lines jsonb; original_id uuid; original_ref text; expected numeric(14,2);
+begin
+ select id into ar_id from public.fieldflow_accounts where code='ACCOUNTS_RECEIVABLE';
+ select id into sales_id from public.fieldflow_accounts where code='SALES_REVENUE';
+ select id into delivery_id from public.fieldflow_accounts where code='DELIVERY_REVENUE';
+ select id into deposit_id from public.fieldflow_accounts where code='JAR_DEPOSIT_LIABILITY';
+ if tg_op='INSERT' then
+  if coalesce(new.total_amount,0)<=0 then return new; end if;
+  expected:=coalesce(new.subtotal,0)+coalesce(new.delivery_fee,0)+coalesce(new.jar_deposit_amount,0);
+  if abs(expected-coalesce(new.total_amount,0))>0.01 then raise exception 'Order totals do not reconcile; accounting invoice was not posted'; end if;
+  lines:=jsonb_build_array(jsonb_build_object('account_id',ar_id,'debit',new.total_amount,'credit',0,'customer_id',new.customer_id,'memo','Order receivable'));
+  if coalesce(new.subtotal,0)>0 then lines:=lines||jsonb_build_array(jsonb_build_object('account_id',sales_id,'debit',0,'credit',new.subtotal,'memo','Product sales')); end if;
+  if coalesce(new.delivery_fee,0)>0 then lines:=lines||jsonb_build_array(jsonb_build_object('account_id',delivery_id,'debit',0,'credit',new.delivery_fee,'memo','Delivery revenue')); end if;
+  if coalesce(new.jar_deposit_amount,0)>0 then lines:=lines||jsonb_build_array(jsonb_build_object('account_id',deposit_id,'debit',0,'credit',new.jar_deposit_amount,'customer_id',new.customer_id,'memo','Refundable jar deposit')); end if;
+  perform private.post_fieldflow_journal(jsonb_build_object('reference','INV-'||new.order_number,'description','Invoice for Aquanic order '||new.order_number,'source_type','aquanic_order_invoice','source_id',new.id,'lines',lines));
+ elsif old.status is distinct from new.status and new.status='cancelled' then
+  select id,reference into original_id,original_ref from public.fieldflow_journal_entries where source_type='aquanic_order_invoice' and source_id=new.id and status='posted' limit 1;
+  if original_id is not null then
+   select jsonb_agg(jsonb_build_object('account_id',account_id,'debit',credit,'credit',debit,'customer_id',customer_id,'staff_user_id',staff_user_id,'memo','Reversal of '||original_ref))
+   into lines from public.fieldflow_journal_lines where journal_id=original_id;
+   if lines is not null then perform private.post_fieldflow_journal(jsonb_build_object('reference','REV-'||new.order_number,'description','Reversal for cancelled order '||new.order_number,'source_type','aquanic_order_reversal','source_id',new.id,'lines',lines)); end if;
+  end if;
+ end if;
+ return new;
+end; $$;
+revoke all on function private.post_aquanic_order_accounting() from public,anon;
+grant execute on function private.post_aquanic_order_accounting() to service_role;
+drop trigger if exists fieldflow_order_accounting on public.aquanic_orders;
+create trigger fieldflow_order_accounting after insert or update of status on public.aquanic_orders
+for each row execute function private.post_aquanic_order_accounting();
+
+-- Customer and staff running balances are separated by ledger account (receivable vs jar deposit, cash custody vs commission payable).
+create or replace view public.fieldflow_customer_ledger with(security_invoker=true) as
+select jl.id line_id,je.id journal_id,je.entry_date,je.reference,je.description,a.code account_code,a.name account_name,
+ jl.customer_id,jl.debit,jl.credit,
+ sum(jl.debit-jl.credit) over(partition by jl.customer_id,jl.account_id order by je.entry_date,je.created_at,je.id,jl.id) running_balance
+from public.fieldflow_journal_lines jl join public.fieldflow_journal_entries je on je.id=jl.journal_id
+join public.fieldflow_accounts a on a.id=jl.account_id where jl.customer_id is not null and je.status='posted';
+create or replace view public.fieldflow_staff_ledger with(security_invoker=true) as
+select jl.id line_id,je.id journal_id,je.entry_date,je.reference,je.description,a.code account_code,a.name account_name,
+ jl.staff_user_id,jl.debit,jl.credit,
+ sum(jl.debit-jl.credit) over(partition by jl.staff_user_id,jl.account_id order by je.entry_date,je.created_at,je.id,jl.id) running_balance
+from public.fieldflow_journal_lines jl join public.fieldflow_journal_entries je on je.id=jl.journal_id
+join public.fieldflow_accounts a on a.id=jl.account_id where jl.staff_user_id is not null and je.status='posted';
