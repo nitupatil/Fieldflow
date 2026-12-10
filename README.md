@@ -69,3 +69,14 @@ Do not add Supabase secret/service-role keys or Meta tokens to repository variab
 - Existing public Aquanic tables have RLS enabled but no direct client policies; v2 uses privileged, role-checked Edge Functions for these operations.
 - Older `aquanic-staff` / `fieldflow-admin` functions reference legacy organization/profile tables that are absent from the current schema. They are not used by the v2 frontend and should be reviewed before removal.
 - The existing production branch has not been replaced. Merge/deploy v2 only after build, login, stock and payment acceptance tests.
+
+
+## Email verification redirect
+The first-admin signup sends Supabase verification links back to the exact Fieldflow page that initiated signup. For the default GitHub Pages project URL, configure Supabase Dashboard → Authentication → URL Configuration:
+- Site URL: `https://nitupatil.github.io/Fieldflow/`
+- Additional Redirect URLs: `https://nitupatil.github.io/Fieldflow/**` and `http://localhost:5173/**` (local development only).
+
+If a custom domain is connected later, change the Site URL and add that domain to the redirect allowlist. Do not use localhost as the production Site URL.
+
+## PDF downloads
+Orders include downloadable invoice/receipt PDFs; Accounts includes payment receipt PDFs and customer/staff ledger statement PDFs. PDF generation runs locally in the browser and does not upload financial documents to a third-party PDF service.
