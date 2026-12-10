@@ -21,7 +21,8 @@ function downloadPaymentReceipt(p:Payment){
 export default function AccountsPage({role}:{role:FieldflowRole}){
  const [payments,setPayments]=useState<Payment[]>([]),[customers,setCustomers]=useState<Customer[]>([]),[staff,setStaff]=useState<Staff[]>([]),[ledger,setLedger]=useState<Entry[]>([]);
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
- const [tab,setTab]=useState<Tab>("overview");\n const [showNewTransaction,setShowNewTransaction]=useState(false);
+ const [tab,setTab]=useState<Tab>("overview");
+ const [showNewTransaction,setShowNewTransaction]=useState(false);
  const [purpose,setPurpose]=useState("order_payment"),[customerId,setCustomerId]=useState(""),[staffId,setStaffId]=useState(""),[amount,setAmount]=useState(""),[mode,setMode]=useState("cash"),[description,setDescription]=useState("");
  const [ledgerParty,setLedgerParty]=useState(""),[search,setSearch]=useState(""),[fromDate,setFromDate]=useState(""),[toDate,setToDate]=useState("");
  const [transferFrom,setTransferFrom]=useState(""),[transferTo,setTransferTo]=useState(""),[transferAmount,setTransferAmount]=useState(""),[transferDescription,setTransferDescription]=useState("");
