@@ -52,7 +52,7 @@
  .mobile-brand{display:none}
  .sidebar{position:fixed;inset:0 auto 0 0;width:270px!important;transform:translateX(-105%);transition:transform .22s ease;z-index:50;padding:18px 14px;background:#fff;box-shadow:8px 0 28px rgba(22,34,55,.12);overflow-y:auto}
  .sidebar.mobile-open{transform:translateX(0)}
- .sidebar .side-brand>div:last-child,.sidebar .side-brand small,.sidebar .side-brand b,.sidebar .org-switch,.sidebar .nav-label,.sidebar .nav-item:not(.active){display:initial;font-size:inherit}
+ .sidebar .side-brand>div:last-child,.sidebar .side-brand small,.sidebar .side-brand b,.sidebar .org-switch{display:flex;font-size:11px}.sidebar .nav-label{display:block;font-size:9px}.sidebar .nav-item:not(.active){display:flex;font-size:11px}
  .sidebar .side-brand{padding:0 5px 22px}
  .sidebar .side-brand b{display:block;font:800 18px Manrope}
  .sidebar .side-brand small{display:block;font-size:9px}
