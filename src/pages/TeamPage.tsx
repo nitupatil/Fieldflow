@@ -3,7 +3,8 @@ import type {FormEvent} from "react";
 import {fieldflowApi} from "../lib/api";
 type Member={user_id:string;full_name:string;phone:string|null;role:string;active:boolean;created_at:string;email:string};
 const roles=["manager","sales","delivery_manager","delivery_staff","inventory_manager","accountant","viewer"];
-export default function TeamPage({role}:{role:string}){\n const canManage=role==="admin";
+export default function TeamPage({role}:{role:string}){
+ const canManage=role==="admin";
  const [members,setMembers]=useState<Member[]>([]),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState(""),[name,setName]=useState(""),[email,setEmail]=useState(""),[newRole,setNewRole]=useState("delivery_staff");
  const refresh=useCallback(async()=>{setLoading(true);setError("");try{const d=await fieldflowApi<{members:Member[]}>("list-team");setMembers(d.members||[])}catch(e){setError(e instanceof Error?e.message:"Could not load team members")}finally{setLoading(false)}},[]);
  useEffect(()=>{void refresh()},[refresh]);
