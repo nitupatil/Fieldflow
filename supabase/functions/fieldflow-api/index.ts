@@ -225,8 +225,8 @@ Deno.serve(async(req:Request)=>{
 
   if(action==="update-order"){
    const id=String(body.order_id||""),status=String(body.status||"");
-   if(!id||!["received","confirmed","preparing","out_for_delivery","delivered","cancelled"].includes(status))return json({error:"Invalid order update"},400);
-   if(role==="delivery_staff"&&!["out_for_delivery","delivered"].includes(status))return json({error:"Delivery staff can only update delivery progress"},403);
+   if(!id||!["received","confirmed","preparing","out_for_delivery","cancelled"].includes(status))return json({error:"Invalid order update. Use the delivery completion workflow to mark an order delivered."},400);
+   if(role==="delivery_staff"&&status!=="out_for_delivery")return json({error:"Delivery staff can only start an assigned delivery; use Complete Delivery to close it"},403);
    if(deny(["manager","delivery_manager","delivery_staff"]))return json({error:"Not authorised"},403);
    let q=db.from("aquanic_orders").update({status,updated_at:new Date().toISOString(),...(status==="confirmed"?{confirmed_at:new Date().toISOString()}:{}),...(body.delivery_note?{delivery_note:String(body.delivery_note).slice(0,1000)}:{})}).eq("id",id);
    if(role==="delivery_staff")q=q.eq("assigned_to",actor.id);
