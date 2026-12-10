@@ -34,7 +34,8 @@ const nav: {id:Page;label:string;icon:string;group:string}[] = [
 export default function App(){
  const [session,setSession]=useState<Session|null>(null);
  const [member,setMember]=useState<Member|null>(null);
- const [page,setPageState]=useState<Page>(()=>{const requested=new URLSearchParams(window.location.search).get("page") as Page|null;const allowed:Page[]=["dashboard","pos","orders","leads","customers","delivery","inventory","accounts","team","automation","settings"];return requested&&allowed.includes(requested)?requested:"dashboard"});\n const setPage=(next:Page)=>{setPageState(next);const url=new URL(window.location.href);url.searchParams.set("page",next);window.history.replaceState({}, "", url.toString())};
+ const [page,setPageState]=useState<Page>(()=>{const requested=new URLSearchParams(window.location.search).get("page") as Page|null;const allowed:Page[]=["dashboard","pos","orders","leads","customers","delivery","inventory","accounts","team","automation","settings"];return requested&&allowed.includes(requested)?requested:"dashboard"});
+ const setPage=(next:Page)=>{setPageState(next);const url=new URL(window.location.href);url.searchParams.set("page",next);window.history.replaceState({}, "", url.toString())};
  const [loading,setLoading]=useState(true);
  const [busy,setBusy]=useState(false);
  const [mode,setMode]=useState<AuthMode>("login");
