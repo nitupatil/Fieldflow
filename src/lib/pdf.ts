@@ -15,7 +15,7 @@ const fmt = (n: number) => Number(n || 0).toLocaleString("en-IN", { maximumFract
 
 /** Creates a designed, vector-based A4 invoice PDF with a real item table and automatic pagination. */
 export function downloadInvoicePdf(data: InvoicePdfData) {
-  const W = 595, H = 842, left = 42, right = 553;
+  const W = 595, H = 842, left = 42;
   const pages: string[][] = [];
   let ops: string[] = [], y = 0, pageNo = 0;
   const rgb = (r:number,g:number,b:number) => `${r} ${g} ${b}`;
