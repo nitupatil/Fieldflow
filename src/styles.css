@@ -70,3 +70,7 @@
  .page-head{align-items:flex-start}
  .page-head h1{font-size:23px}
 }
+
+
+/* Inventory item photos and pricing */
+.inventory-item-cell{display:flex;align-items:center;gap:10px;min-width:180px}.inventory-item-cell img,.inventory-image-placeholder{width:42px;height:42px;object-fit:contain;border-radius:9px;background:#f3f6f8;border:1px solid #e5eaf0}.inventory-image-placeholder{display:grid;place-items:center;color:#82909c;font-size:20px}.inventory-item-cell>div{display:flex;flex-direction:column;gap:3px}.inventory-item-cell small{color:#71808d;font-size:11px}
