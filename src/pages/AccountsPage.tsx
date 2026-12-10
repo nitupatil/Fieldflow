@@ -8,7 +8,7 @@ type Customer={id:string;full_name:string;whatsapp_number:string};
 type Staff={user_id:string;full_name:string;role:string;phone:string|null};
 type Entry={line_id:string;journal_id:string;entry_date:string;reference:string;description:string;account_code:string;account_name:string;debit:number;credit:number;running_balance:number};
 const money=(n:number)=>"₹"+Number(n||0).toLocaleString("en-IN",{maximumFractionDigits:2});
-const purposes=[["order_payment","Customer order payment"],["jar_deposit","Customer jar deposit"],["staff_deposit","Staff cash deposit"],["supplier_payment","Supplier payment"],["expense","Operating expense"],["commission_accrual","Staff commission accrued"],["commission_paid","Staff commission paid"],["customer_refund","Customer deposit refund"]];
+const purposes=[["order_payment","Customer order payment"],["jar_deposit","Customer jar deposit"],["staff_deposit","Staff cash deposit"],["supplier_payment","Supplier payment"],["expense","Operating expense"],["commission_accrual","Staff commission accrued"],["commission_paid","Staff commission paid"],["staff_expense","Business expense paid by staff"],["staff_reimbursement","Reimburse staff member"],["customer_refund","Customer deposit refund"]];
 
 function downloadPaymentReceipt(p:Payment){
  downloadPdf({filename:"Aquanic-Receipt-"+p.receipt_number,title:"Official Payment Receipt",subtitle:"Receipt "+p.receipt_number,lines:[
