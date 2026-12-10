@@ -204,7 +204,7 @@ Deno.serve(async(req:Request)=>{
    }
    const amount=Number(body.amount_collected||0),mode=String(body.payment_mode||"cash");
    let paymentId:string|null=null;
-   if(!Number.isFinite(amount)||amount<0||!["cash","upi","bank","card","other"].includes(mode))return json({error:"Invalid payment collection details"},400);
+   if(!Number.isFinite(amount)||amount<0||amount>Number(order.total_amount)+0.01||!["cash","upi","bank","card","other"].includes(mode))return json({error:"Invalid payment collection details; collection cannot exceed the order total"},400);
    if(amount>0){
     const receipt="RCT-"+order.order_number;
     const {data:existingPayment,error:paymentLookupError}=await db.from("fieldflow_payments").select("*").eq("receipt_number",receipt).maybeSingle();
@@ -348,7 +348,13 @@ Deno.serve(async(req:Request)=>{
    const entries=body.entries;
    if(!["opening","purchase","refill","delivery","customer_return","staff_transfer","adjustment","damage","write_off","stock_take"].includes(movementType)||!Array.isArray(entries)||entries.length<1||entries.length>100)return json({error:"Invalid inventory movement"},400);
    const staffId=role==="delivery_staff"?actor.id:String(body.staff_user_id||"")||null;
-   if(role==="delivery_staff"&&body.staff_user_id&&body.staff_user_id!==actor.id)return json({error:"You can only submit your own stock movement"},403);
+   if(role==="delivery_staff"){
+    if(movementType!=="staff_transfer"||entries.length!==2||body.customer_id||body.order_id)return json({error:"Delivery staff can only submit a filled-stock handover from depot to their own stock"},403);
+    const from=entries.find((e:any)=>e.location_type==="depot"&&e.condition==="filled"&&Number(e.quantity_delta)<0);
+    const to=entries.find((e:any)=>e.location_type==="staff"&&e.location_id===actor.id&&e.condition==="filled"&&Number(e.quantity_delta)>0);
+    if(!from||!to||from.item_id!==to.item_id||Math.abs(Number(from.quantity_delta))!==Number(to.quantity_delta)||!Number.isInteger(Number(to.quantity_delta)))return json({error:"Invalid depot-to-staff filled-stock transfer"},400);
+    if(body.staff_user_id&&body.staff_user_id!==actor.id)return json({error:"You can only submit your own stock movement"},403);
+   }
    const ref=String(body.reference||("INV-"+Date.now().toString(36).toUpperCase()));
    const {data:movement,error}=await db.from("fieldflow_inventory_movements").insert({reference:ref,movement_type:movementType,status:"pending",order_id:body.order_id||null,customer_id:body.customer_id||null,staff_user_id:staffId,created_by:actor.id,note:String(body.note||"").slice(0,1000),proposed_entries:entries,metadata:body.metadata||{}}).select().single();
    if(error)throw error;
