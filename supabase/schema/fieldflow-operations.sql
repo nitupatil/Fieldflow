@@ -429,7 +429,7 @@ select a.id account_id,a.code account_code,a.name account_name,a.account_type,
  coalesce(sum(jl.credit),0)::numeric(14,2) total_credit,
  coalesce(sum(jl.debit-jl.credit),0)::numeric(14,2) net_debit_balance
 from public.fieldflow_accounts a
-left join public.fieldflow_journal_lines jl on jl.account_id=a.id
-left join public.fieldflow_journal_entries je on je.id=jl.journal_id and je.status='posted'
+left join public.fieldflow_journal_entries je on je.status='posted'
+left join public.fieldflow_journal_lines jl on jl.journal_id=je.id and jl.account_id=a.id
 group by a.id,a.code,a.name,a.account_type;
 grant select on public.fieldflow_account_balances to authenticated;
