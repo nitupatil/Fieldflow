@@ -32,7 +32,7 @@ export default function App(){
  const [bootstrapCode,setBootstrapCode]=useState("");
  const [error,setError]=useState("");
  const [notice,setNotice]=useState("");
- const [stats]=useState({orders:"—",customers:"—",products:"—",pending:"—"});
+ const [stats,setStats]=useState({orders:"—",customers:"—",products:"—",pending:"—"});
  const name=useMemo(()=>member?.full_name||session?.user.user_metadata?.full_name||session?.user.email?.split("@")[0]||"Team member",[member,session]);
 
  useEffect(()=>{
@@ -153,4 +153,15 @@ export default function App(){
   </main>
  </div>;
 }
-function Metric({label,value,hint,icon}:{label:string;value:string;hint:string;icon:string}){return <section className="metric-card"><div className="metric-top"><span>{label}</span><i>{icon}</i></div><strong>{value}</strong><small>{hint}</small></section>}
+function Metric({label,value,hint,icon}:{label:string;value:string;hint:string;icon:string}){return <section className="metric-card"><div className="metric-top"><span>{label}</span><i>{icon}</i></div><strong>{value}</strong><small>{hint}</small></section>} useEffect(()=>{
+  if(!session||!member)return;
+  let live=true;
+  supabase.functions.invoke("fieldflow-api",{body:{action:"dashboard"}}).then(({data,error})=>{
+   if(!live)return;
+   if(error||data?.error){setError(data?.error||error?.message||"Dashboard data is temporarily unavailable");return}
+   const s=data.stats||{};
+   setStats({orders:String(s.orders??"—"),customers:String(s.customers??"—"),products:String(s.products??"—"),pending:String(s.pending??"—")});
+  }).catch(e=>{if(live)setError(e instanceof Error?e.message:"Dashboard data unavailable")});
+  return()=>{live=false};
+ },[session,member]);
+
