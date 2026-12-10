@@ -15,7 +15,7 @@ import SettingsPage from "./pages/SettingsPage";
 import LeadsPage from "./pages/LeadsPage";
 
 type Page = "dashboard"|"pos"|"orders"|"leads"|"customers"|"inventory"|"delivery"|"accounts"|"automation"|"team"|"settings";
-type Member = { role: FieldflowRole; active: boolean; full_name?: string };
+type Member = { role: FieldflowRole; active: boolean; full_name?: string; must_change_password?: boolean };
 type AuthMode = "login"|"first-admin";
 
 const nav: {id:Page;label:string;icon:string;group:string}[] = [
@@ -44,7 +44,9 @@ export default function App(){
  const [password,setPassword]=useState("");
  const [fullName,setFullName]=useState("");
  const [bootstrapCode,setBootstrapCode]=useState("");
- const [error,setError]=useState("");
+ const [error,setError]=useState(()=>{const p=new URLSearchParams(window.location.hash.replace(/^#/,""));const code=p.get("error_code");return code==="otp_expired"?"This invitation link has expired or was opened by an email security scanner. Ask your administrator to send a fresh invitation, or use the temporary password provided by your administrator.":p.get("error_description")?decodeURIComponent(p.get("error_description")!.replace(/\+/g," ")): "";});
+ const [newPassword,setNewPassword]=useState("");
+ const [confirmNewPassword,setConfirmNewPassword]=useState("");
  const [notice,setNotice]=useState("");
  const [mobileNavOpen,setMobileNavOpen]=useState(false);
  const [stats,setStats]=useState({orders:"—",customers:"—",products:"—",pending:"—",deliveries:"—",sales:"—",collections:"—",receivables:"—",expenses:"—",empty:"—",filled:"—",customerStock:"—"});
@@ -60,7 +62,7 @@ export default function App(){
   if(!session){setMember(null);return}
   let live=true;
   (async()=>{
-   const {data,error:readError}=await supabase.from("fieldflow_members").select("role,active,full_name").eq("user_id",session.user.id).maybeSingle();
+   const {data,error:readError}=await supabase.from("fieldflow_members").select("role,active,full_name,must_change_password").eq("user_id",session.user.id).maybeSingle();
    if(!live)return;
    if(readError){setError("Could not load your Fieldflow role. Please contact the administrator.");return}
    if(!data||!data.active){setMember(null);setError("This Supabase account is not yet assigned to an active Fieldflow role.");return}
@@ -86,6 +88,13 @@ export default function App(){
   const {data,error:loginError}=await supabase.auth.signInWithPassword({email:email.trim(),password});
   if(loginError)setError(loginError.message);else setSession(data.session);
   setBusy(false);
+ }
+
+ async function changeFirstPassword(e:FormEvent){
+  e.preventDefault();if(newPassword.length<8){setError("Use at least 8 characters for the new password.");return}if(newPassword!==confirmNewPassword){setError("The passwords do not match.");return}
+  setBusy(true);setError("");setNotice("");
+  try{const {error:passwordError}=await supabase.auth.updateUser({password:newPassword});if(passwordError)throw passwordError;await fieldflowApi("complete-first-login");setMember(current=>current?{...current,must_change_password:false}:current);setNewPassword("");setConfirmNewPassword("");setNotice("Password updated. Welcome to Fieldflow.");}
+  catch(e){setError(e instanceof Error?e.message:"Could not update your password.");}finally{setBusy(false)}
  }
 
  async function finishFirstAdmin(code:string,personName:string){
@@ -143,6 +152,14 @@ export default function App(){
    </form>
    <button className="text-switch" onClick={()=>{setMode(mode==="login"?"first-admin":"login");setError("");setNotice("");}}>{mode==="login"?"First-time setup? Create the first admin":"Already have an account? Sign in"}</button>
    <div className="login-foot">Authentication and sessions powered by Supabase Auth</div>
+  </section>
+ </main>;
+
+ if(member?.must_change_password)return <main className="login-screen">
+  <div className="login-brand"><div className="brand-mark">F</div><div><b>Fieldflow</b><small>SECURE FIRST LOGIN</small></div></div>
+  <section className="login-card"><div className="eyebrow">ONE-TIME PASSWORD CHANGE</div><h1>Set your personal password.</h1><p>Your administrator created a temporary password for this account. Change it now before accessing Aquanic operations.</p>
+   <form onSubmit={changeFirstPassword}><label>New password<input type="password" autoComplete="new-password" minLength={8} required value={newPassword} onChange={e=>setNewPassword(e.target.value)} placeholder="At least 8 characters"/></label><label>Confirm new password<input type="password" autoComplete="new-password" minLength={8} required value={confirmNewPassword} onChange={e=>setConfirmNewPassword(e.target.value)} placeholder="Enter it again"/></label>{error&&<div className="error">{error}</div>}{notice&&<div className="callout">{notice}</div>}<button className="primary full" disabled={busy}>{busy?"Updating…":"Save password & continue →"}</button></form>
+   <button className="text-switch" onClick={()=>supabase.auth.signOut()}>Sign out</button>
   </section>
  </main>;
 
