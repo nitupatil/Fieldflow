@@ -20,3 +20,9 @@ verify_jwt = false
 
 [functions.fieldflow-bootstrap]
 verify_jwt = false
+
+[functions.fieldflow-api]
+verify_jwt = false
+
+[functions.process-whatsapp-outbox]
+verify_jwt = false
