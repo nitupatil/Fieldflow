@@ -392,6 +392,12 @@ Deno.serve(async(req:Request)=>{
    return json({error:"Unknown ledger type"},400);
   }
 
+  if(action==="list-account-staff"){
+   if(deny(["manager","accountant"]))return json({error:"Not authorised"},403);
+   const {data,error}=await db.from("fieldflow_members").select("user_id,full_name,role,phone").eq("active",true).order("full_name");
+   if(error)throw error;return json({staff:data||[]});
+  }
+
   if(action==="list-payments"){
    if(deny(["manager","delivery_manager","delivery_staff","accountant","viewer"]))return json({error:"Not authorised"},403);
    let q=db.from("fieldflow_payments").select("*,customer:aquanic_customers(id,full_name,whatsapp_number)").order("created_at",{ascending:false}).limit(200);
