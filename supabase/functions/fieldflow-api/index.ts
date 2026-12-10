@@ -71,15 +71,35 @@ Deno.serve(async(req:Request)=>{
 
   if(action==="dashboard"){
    if(deny(["manager","sales","delivery_manager","delivery_staff","inventory_manager","accountant","viewer"]))return json({error:"Not authorised"},403);
-   const [orders,customers,products,pending,inventory]=await Promise.all([
-    db.from("aquanic_orders").select("id",{count:"exact",head:true}),
-    db.from("aquanic_customers").select("id",{count:"exact",head:true}),
+   const day=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata"}).format(new Date());
+   const dayStart=new Date(day+"T00:00:00+05:30").toISOString();
+   let ordersQ=db.from("aquanic_orders").select("id",{count:"exact",head:true});
+   let pendingQ=db.from("aquanic_orders").select("id",{count:"exact",head:true}).in("status",["received","confirmed","preparing"]);
+   let deliveryQ=db.from("aquanic_orders").select("id",{count:"exact",head:true}).eq("status","out_for_delivery");
+   let paymentQ=db.from("fieldflow_payments").select("amount,collected_by,created_at").eq("status","posted").eq("direction","in").gte("created_at",dayStart);
+   if(role==="delivery_staff"){ordersQ=ordersQ.eq("assigned_to",actor.id);pendingQ=pendingQ.eq("assigned_to",actor.id);deliveryQ=deliveryQ.eq("assigned_to",actor.id);paymentQ=paymentQ.eq("collected_by",actor.id);}
+   const canSeeAccounts=["admin","manager","accountant","viewer"].includes(role);
+   const [orders,customers,products,pending,deliveries,inventory,accounts,payments]=await Promise.all([
+    ordersQ,db.from("aquanic_customers").select("id",{count:"exact",head:true}),
     db.from("aquanic_products").select("id",{count:"exact",head:true}).eq("active",true),
-    db.from("aquanic_orders").select("id",{count:"exact",head:true}).in("status",["received","confirmed","preparing"]),
-    db.from("fieldflow_inventory_summary").select("*").order("name")
+    pendingQ,deliveryQ,
+    role==="delivery_staff"?Promise.resolve({data:[],error:null}):db.from("fieldflow_inventory_summary").select("*").order("name"),
+    canSeeAccounts?db.from("fieldflow_account_balances").select("account_code,total_debit,total_credit,net_debit_balance"):Promise.resolve({data:[],error:null}),
+    paymentQ
    ]);
-   for(const r of [orders,customers,products,pending,inventory])if(r.error)throw r.error;
-   return json({stats:{orders:orders.count||0,customers:customers.count||0,products:products.count||0,pending:pending.count||0},inventory:role==="delivery_staff"?[]:(inventory.data||[])});
+   for(const r of [orders,customers,products,pending,deliveries,inventory,accounts,payments])if(r.error)throw r.error;
+   const balances=accounts.data||[],balance=(code:string)=>balances.find((x:any)=>x.account_code===code);
+   const stock=inventory.data||[];
+   return json({stats:{
+    orders:orders.count||0,customers:customers.count||0,products:products.count||0,pending:pending.count||0,
+    deliveries:deliveries.count||0,collections_today:(payments.data||[]).reduce((s:any,p:any)=>s+Number(p.amount||0),0),
+    sales:canSeeAccounts?Number(balance("SALES_REVENUE")?.total_credit||0)+Number(balance("DELIVERY_REVENUE")?.total_credit||0):0,
+    receivables:canSeeAccounts?Number(balance("ACCOUNTS_RECEIVABLE")?.net_debit_balance||0):0,
+    expenses:canSeeAccounts?Number(balance("OPERATING_EXPENSE")?.total_debit||0):0,
+    empty_stock:stock.reduce((s:any,x:any)=>s+Number(x.depot_empty||0),0),
+    filled_stock:stock.reduce((s:any,x:any)=>s+Number(x.depot_filled||0),0),
+    customer_stock:stock.reduce((s:any,x:any)=>s+Number(x.with_customers||0),0)
+   },inventory:stock});
   }
 
   if(action==="get-settings"){
