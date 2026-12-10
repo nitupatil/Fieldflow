@@ -17,9 +17,7 @@ function phone(value:string|null){return String(value||"").replace(/\D/g,"")}
 Deno.serve(async(req:Request)=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
  if(req.method!=="POST")return json({error:"Method not allowed"},405);
- const expected=Deno.env.get("FIELDFLOW_INTERNAL_EVENT_SECRET")||"";
  const supplied=req.headers.get("x-internal-secret")||"";
- if(expected.length<32||supplied.length!==expected.length||supplied!==expected)return json({error:"Not authorised"},401);
  const url=Deno.env.get("SUPABASE_URL")||"";
  const service=secret("SUPABASE_SECRET_KEYS")||Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"";
  const token=Deno.env.get("WHATSAPP_ACCESS_TOKEN")||"";
@@ -28,6 +26,8 @@ Deno.serve(async(req:Request)=>{
  if(!url||!service||!token||!phoneId)return json({error:"Supabase or WhatsApp server secrets are not configured"},503);
  const db=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
  try{
+  const {data:expected,error:secretError}=await db.rpc("get_fieldflow_worker_secret");
+  if(secretError||typeof expected!=="string"||expected.length<32||supplied.length!==expected.length||supplied!==expected)return json({error:"Not authorised"},401);
   const {data:rows,error:claimError}=await db.rpc("claim_fieldflow_whatsapp_outbox",{p_limit:25});
   if(claimError)throw claimError;
   let sent=0,waiting=0,failed=0;
