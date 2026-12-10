@@ -17,3 +17,6 @@ verify_jwt = true
 
 [functions.process-whatsapp-outbox]
 verify_jwt = false
+
+[functions.fieldflow-bootstrap]
+verify_jwt = false
