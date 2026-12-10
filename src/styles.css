@@ -597,3 +597,26 @@ input:focus,select:focus,textarea:focus{outline:2px solid #087f9528;border-color
 /* Clear double-entry T-account tables */
 
 /* Keep both T-account totals on one shared baseline */
+
+
+/* Ledger statement: keep financial amounts in distinct, aligned columns */
+.statement-table{width:100%;min-width:1050px;table-layout:fixed;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.statement-table th,.statement-table td{vertical-align:middle}
+.statement-table th:nth-child(5),.statement-table th:nth-child(6),.statement-table th:nth-child(7),
+.statement-table td:nth-child(5),.statement-table td:nth-child(6),.statement-table td:nth-child(7){text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.statement-table td:nth-child(5),.statement-table td:nth-child(6),.statement-table td:nth-child(7){font-weight:700}
+.statement-table-wrap{width:100%;max-width:100%;overflow-x:auto!important;-webkit-overflow-scrolling:touch}
+@media(max-width:700px){
+ .statement-table-wrap{overflow-x:auto!important;overflow-y:hidden!important;border:1px solid #e2e8f0!important}
+ .statement-table{display:table!important;width:1050px!important;min-width:1050px!important;table-layout:fixed!important;border-collapse:collapse!important;border-spacing:0!important}
+ .statement-table thead{display:table-header-group!important}
+ .statement-table tbody{display:table-row-group!important}
+ .statement-table tbody tr{display:table-row!important;background:#fff!important;border:0!important;border-radius:0!important;padding:0!important}
+ .statement-table th,.statement-table td{display:table-cell!important;white-space:normal!important;overflow-wrap:anywhere;padding:9px 8px!important;font-size:9px!important;border:1px solid #e2e8f0!important}
+ .statement-table td:nth-child(5),.statement-table td:nth-child(6),.statement-table td:nth-child(7){white-space:nowrap!important;text-align:right!important}
+ .statement-table td::before{display:none!important;content:none!important}
+ .statement-table tfoot{display:table-footer-group!important}
+ .statement-table tfoot tr{display:table-row!important;background:#eef1f7!important;padding:0!important}
+ .statement-table tfoot th{display:table-cell!important;text-align:right!important;white-space:nowrap!important}
+ .statement-table tfoot th:first-child{text-align:left!important}
+}
