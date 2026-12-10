@@ -422,3 +422,14 @@ create index if not exists ff_payments_verified_by_idx on public.fieldflow_payme
 create index if not exists ff_whatsapp_outbox_customer_id_idx on public.fieldflow_whatsapp_outbox(customer_id);
 create index if not exists ff_whatsapp_outbox_order_id_idx on public.fieldflow_whatsapp_outbox(order_id);
 create index if not exists ff_whatsapp_rules_updated_by_idx on public.fieldflow_whatsapp_rules(updated_by);
+
+create or replace view public.fieldflow_account_balances with(security_invoker=true) as
+select a.id account_id,a.code account_code,a.name account_name,a.account_type,
+ coalesce(sum(jl.debit),0)::numeric(14,2) total_debit,
+ coalesce(sum(jl.credit),0)::numeric(14,2) total_credit,
+ coalesce(sum(jl.debit-jl.credit),0)::numeric(14,2) net_debit_balance
+from public.fieldflow_accounts a
+left join public.fieldflow_journal_lines jl on jl.account_id=a.id
+left join public.fieldflow_journal_entries je on je.id=jl.journal_id and je.status='posted'
+group by a.id,a.code,a.name,a.account_type;
+grant select on public.fieldflow_account_balances to authenticated;
