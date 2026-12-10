@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useState} from "react";
 import type {FieldflowRole} from "../lib/supabase";
 import {fieldflowApi} from "../lib/api";
-import {downloadPdf} from "../lib/pdf";
+import {downloadInvoicePdf} from "../lib/pdf";
 type Order={id:string;order_number:string;status:string;source:string;subtotal:number;delivery_fee:number;floor_handling_fee:number;coupon_discount:number;coupon_code:string|null;total_amount:number;jar_deposit_amount:number;payment_method:string;delivery_location_url:string|null;created_at:string;assigned_to:string|null;customer:any;address:any;items:any[]};
 type Staff={user_id:string;full_name:string;phone:string|null};
 const statuses=["received","confirmed","preparing","out_for_delivery","cancelled"];
@@ -11,28 +11,25 @@ const title=(s:string)=>s.replaceAll("_"," ").replace(/\b\w/g,x=>x.toUpperCase()
 function downloadOrderInvoice(o:Order){
  const a=o.address||{},c=o.customer||{};
  const address=[a.flat_number,a.building_name,a.street_address,a.area,a.city].filter(Boolean).join(", ")||"Not recorded";
- const lines=[
-  "Order number: "+o.order_number,
-  "Date: "+new Date(o.created_at).toLocaleString("en-IN"),
-  "Status: "+title(o.status),
-  "Customer: "+(c.full_name||"Customer"),
-  "WhatsApp: "+(c.whatsapp_number||"Not recorded"),
-  "Delivery address: "+address,
-  "",
-  "ITEMS",
-  ...(o.items||[]).map(i=>`${i.product_name_snapshot} | Qty: ${i.quantity} | Amount: ${money(Number(i.line_total||0))}`),
-  "",
-  "Subtotal: "+money(Number(o.subtotal||0)),
-  "Delivery fee: "+money(Number(o.delivery_fee||0)),
-  "Floor handling: "+money(Number(o.floor_handling_fee||0))+" (Rs 5 per floor above first floor)",
-  "Jar deposit: "+money(Number(o.jar_deposit_amount||0)),
-  "Coupon "+(o.coupon_code||"")+" discount: -"+money(Number(o.coupon_discount||0)),
-  "Payment mode: "+String(o.payment_method||"COD").toUpperCase(),
-  "TOTAL: "+money(Number(o.total_amount||0)),
-  "",
-  "This is a system-generated order invoice/receipt."
- ];
- downloadPdf({filename:"Aquanic-"+o.order_number,title:"Order Invoice / Receipt",subtitle:"Order "+o.order_number,lines});
+ const items=(o.items||[]).map(i=>{
+  const quantity=Number(i.quantity||0),amount=Number(i.line_total||0);
+  const rate=Number(i.unit_price??i.price??(quantity?amount/quantity:0));
+  return {name:String(i.product_name_snapshot||i.product?.name||"Product"),detail:String(i.product?.size||i.variant_name||""),quantity,rate,amount};
+ });
+ const charges=[
+  {label:"Delivery fee",amount:Number(o.delivery_fee||0),kind:"charge" as const},
+  {label:"Floor handling charges",amount:Number(o.floor_handling_fee||0),kind:"charge" as const},
+  {label:"Refundable jar deposit",amount:Number(o.jar_deposit_amount||0),kind:"charge" as const},
+  ...(Number(o.coupon_discount||0)>0?[{label:"Coupon discount"+(o.coupon_code?" ("+o.coupon_code+")":""),amount:Number(o.coupon_discount||0),kind:"discount" as const}]:[])
+ ].filter(x=>x.amount>0);
+ downloadInvoicePdf({
+  filename:"Aquanic-"+o.order_number,orderNumber:o.order_number,
+  date:new Date(o.created_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",dateStyle:"medium",timeStyle:"short"}),
+  status:title(o.status),customer:c.full_name||"Customer",phone:c.whatsapp_number||"Not recorded",address,
+  floor:a.floor_number!=null?"Floor "+a.floor_number:"",
+  lift:a.lift_available!=null?"Lift "+(a.lift_available?"Available":"Not available"):"",
+  paymentMode:String(o.payment_method||"COD").toUpperCase(),items,subtotal:Number(o.subtotal||0),charges,total:Number(o.total_amount||0)
+ });
 }
 
 export default function OrdersPage({role}:{role:FieldflowRole}){
