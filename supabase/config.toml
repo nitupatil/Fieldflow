@@ -1,0 +1,19 @@
+project_id = "pldwrbjolcytodqedrqc"
+
+[functions.whatsapp-webhook]
+verify_jwt = false
+
+[functions.send-whatsapp-template]
+verify_jwt = false
+
+[functions.send-whatsapp]
+verify_jwt = false
+
+[functions.aquanic-admin-orders]
+verify_jwt = false
+
+[functions.fieldflow-admin]
+verify_jwt = true
+
+[functions.process-whatsapp-outbox]
+verify_jwt = false
