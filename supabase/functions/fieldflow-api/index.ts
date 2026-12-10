@@ -1,0 +1,215 @@
+import { createClient } from "npm:@supabase/supabase-js@2.95.3";
+const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json"};
+const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:cors});
+const secret=(name:string,key="default")=>{const raw=Deno.env.get(name)||"";try{return JSON.parse(raw)[key]||raw}catch{return raw}};
+const roles=["admin","manager","sales","delivery_manager","delivery_staff","inventory_manager","accountant","viewer"];
+const roleAllows=(role:string,allowed:string[])=>role==="admin"||allowed.includes(role);
+Deno.serve(async(req:Request)=>{
+ if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
+ if(req.method!=="POST")return json({error:"Method not allowed"},405);
+ const url=Deno.env.get("SUPABASE_URL")||"";
+ const pub=secret("SUPABASE_PUBLISHABLE_KEYS")||Deno.env.get("SUPABASE_ANON_KEY")||"";
+ const srv=secret("SUPABASE_SECRET_KEYS")||Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"";
+ if(!url||!pub||!srv)return json({error:"Fieldflow server is not configured"},500);
+ const token=(req.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");
+ if(!token)return json({error:"Supabase sign-in required"},401);
+ const verifier=createClient(url,pub,{auth:{persistSession:false,autoRefreshToken:false}});
+ const db=createClient(url,srv,{auth:{persistSession:false,autoRefreshToken:false}});
+ try{
+  const {data:auth,error:authError}=await verifier.auth.getUser(token);
+  if(authError||!auth.user||auth.user.is_anonymous)return json({error:"Your session is invalid or expired"},401);
+  const actor=auth.user;
+  const {data:member,error:memberError}=await db.from("fieldflow_members").select("role,active,full_name").eq("user_id",actor.id).maybeSingle();
+  if(memberError)throw memberError;
+  if(!member?.active||!roles.includes(member.role))return json({error:"An active Fieldflow role is required"},403);
+  const role=member.role;
+  const body=await req.json();
+  const action=String(body.action||"");
+  const deny=(allowed:string[])=>!roleAllows(role,allowed);
+
+  if(action==="dashboard"){
+   if(deny(["manager","sales","delivery_manager","delivery_staff","inventory_manager","accountant","viewer"]))return json({error:"Not authorised"},403);
+   const [orders,customers,products,pending,inventory]=await Promise.all([
+    db.from("aquanic_orders").select("id",{count:"exact",head:true}),
+    db.from("aquanic_customers").select("id",{count:"exact",head:true}),
+    db.from("aquanic_products").select("id",{count:"exact",head:true}).eq("active",true),
+    db.from("aquanic_orders").select("id",{count:"exact",head:true}).in("status",["received","confirmed","preparing"]),
+    db.from("fieldflow_inventory_summary").select("*").order("name")
+   ]);
+   for(const r of [orders,customers,products,pending,inventory])if(r.error)throw r.error;
+   return json({stats:{orders:orders.count||0,customers:customers.count||0,products:products.count||0,pending:pending.count||0},inventory:inventory.data||[]});
+  }
+
+  if(action==="list-orders"){
+   if(deny(["manager","sales","delivery_manager","delivery_staff","viewer"]))return json({error:"Not authorised"},403);
+   let q=db.from("aquanic_orders").select("id,order_number,status,source,subtotal,delivery_fee,total_amount,jar_deposit_amount,payment_method,delivery_date,delivery_time_preference,delivery_location_url,customer_note,customer_phone_snapshot,created_at,assigned_to,assigned_at,confirmed_at,customer:aquanic_customers!aquanic_orders_customer_id_fkey(id,whatsapp_number,full_name),address:aquanic_addresses!aquanic_orders_address_id_fkey(id,flat_number,floor_number,building_name,street_address,area,landmark,city,postal_code,latitude,longitude,lift_available,distance_km,delivery_instructions),items:aquanic_order_items(id,product_name_snapshot,size_ltr_snapshot,quantity,unit_price,line_total)").order("created_at",{ascending:false}).limit(200);
+   if(role==="delivery_staff")q=q.eq("assigned_to",actor.id);
+   const {data,error}=await q;if(error)throw error;
+   return json({orders:data||[],role});
+  }
+
+  if(action==="update-order"){
+   const id=String(body.order_id||""),status=String(body.status||"");
+   if(!id||!["received","confirmed","preparing","out_for_delivery","delivered","cancelled"].includes(status))return json({error:"Invalid order update"},400);
+   if(role==="delivery_staff"&&!["out_for_delivery","delivered"].includes(status))return json({error:"Delivery staff can only update delivery progress"},403);
+   if(deny(["manager","delivery_manager","delivery_staff"]))return json({error:"Not authorised"},403);
+   let q=db.from("aquanic_orders").update({status,updated_at:new Date().toISOString(),...(status==="confirmed"?{confirmed_at:new Date().toISOString()}:{}),...(body.delivery_note?{delivery_note:String(body.delivery_note).slice(0,1000)}:{})}).eq("id",id);
+   if(role==="delivery_staff")q=q.eq("assigned_to",actor.id);
+   const {data,error}=await q.select("id,order_number,status,assigned_to").maybeSingle();
+   if(error)throw error;if(!data)return json({error:"Order not found or not assigned to your account"},404);
+   return json({ok:true,order:data});
+  }
+
+  if(action==="assign-order"){
+   if(deny(["manager","delivery_manager"]))return json({error:"Only managers can assign deliveries"},403);
+   const orderId=String(body.order_id||""),userId=String(body.user_id||"");
+   if(!orderId||!userId)return json({error:"Order and delivery staff are required"},400);
+   const {data:target,error:targetError}=await db.from("fieldflow_members").select("user_id,full_name").eq("user_id",userId).eq("role","delivery_staff").eq("active",true).maybeSingle();
+   if(targetError)throw targetError;if(!target)return json({error:"Choose an active delivery staff account"},400);
+   const {data,error}=await db.from("aquanic_orders").update({assigned_to:userId,assigned_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",orderId).select("id,order_number,assigned_to,assigned_at").maybeSingle();
+   if(error)throw error;if(!data)return json({error:"Order not found"},404);
+   return json({ok:true,order:data,delivery_staff:target});
+  }
+
+  if(action==="list-customers"){
+   if(deny(["manager","sales","delivery_manager","accountant","viewer"]))return json({error:"Not authorised"},403);
+   const {data,error}=await db.from("aquanic_customers").select("id,whatsapp_number,full_name,created_at,addresses:aquanic_addresses(id,label,flat_number,floor_number,building_name,street_address,area,landmark,city,postal_code,latitude,longitude,lift_available,is_default)").order("created_at",{ascending:false}).limit(500);
+   if(error)throw error;return json({customers:data||[]});
+  }
+
+  if(action==="create-customer"){
+   if(deny(["manager","sales"]))return json({error:"Not authorised"},403);
+   const phone=String(body.whatsapp_number||"").replace(/\D/g,""),name=String(body.full_name||"").trim();
+   if(!/^\d{8,15}$/.test(phone)||name.length<2)return json({error:"Enter a valid name and WhatsApp number"},400);
+   const {data,error}=await db.from("aquanic_customers").upsert({whatsapp_number:phone,full_name:name},{onConflict:"whatsapp_number"}).select().single();
+   if(error)throw error;return json({customer:data});
+  }
+
+  if(action==="list-inventory"){
+   if(deny(["manager","delivery_manager","delivery_staff","inventory_manager","accountant","viewer"]))return json({error:"Not authorised"},403);
+   const [items,balances,movements]=await Promise.all([
+    db.from("fieldflow_inventory_items").select("*").eq("active",true).order("name"),
+    db.from("fieldflow_inventory_balances").select("*"),
+    db.from("fieldflow_inventory_movements").select("id,reference,movement_type,status,staff_user_id,customer_id,note,created_at,posted_at,proposed_entries").order("created_at",{ascending:false}).limit(100)
+   ]);
+   for(const r of [items,balances,movements])if(r.error)throw r.error;
+   let visibleBalances=balances.data||[],visibleMovements=movements.data||[];
+   if(role==="delivery_staff"){visibleBalances=visibleBalances.filter(x=>x.location_type==="staff"&&x.location_id===actor.id);visibleMovements=visibleMovements.filter(x=>x.staff_user_id===actor.id)}
+   return json({items:items.data||[],balances:visibleBalances,movements:visibleMovements});
+  }
+
+  if(action==="create-inventory-movement"){
+   if(deny(["manager","delivery_manager","delivery_staff","inventory_manager"]))return json({error:"Not authorised"},403);
+   const movementType=String(body.movement_type||"");
+   const entries=body.entries;
+   if(!["opening","purchase","refill","delivery","customer_return","staff_transfer","adjustment","damage","write_off","stock_take"].includes(movementType)||!Array.isArray(entries)||entries.length<1||entries.length>100)return json({error:"Invalid inventory movement"},400);
+   const staffId=role==="delivery_staff"?actor.id:String(body.staff_user_id||"")||null;
+   if(role==="delivery_staff"&&body.staff_user_id&&body.staff_user_id!==actor.id)return json({error:"You can only submit your own stock movement"},403);
+   const ref=String(body.reference||("INV-"+Date.now().toString(36).toUpperCase()));
+   const {data:movement,error}=await db.from("fieldflow_inventory_movements").insert({reference:ref,movement_type:movementType,status:"pending",order_id:body.order_id||null,customer_id:body.customer_id||null,staff_user_id:staffId,created_by:actor.id,note:String(body.note||"").slice(0,1000),proposed_entries:entries,metadata:body.metadata||{}}).select().single();
+   if(error)throw error;
+   if(role!=="delivery_staff"){
+    const {error:postError}=await db.rpc("post_fieldflow_inventory_entries",{p_movement_id:movement.id,p_entries:entries});
+    if(postError){await db.from("fieldflow_inventory_movements").update({status:"rejected",note:"Posting failed: "+postError.message.slice(0,500)}).eq("id",movement.id);throw postError;}
+    await db.from("fieldflow_inventory_movements").update({verified_by:actor.id}).eq("id",movement.id);
+   }
+   return json({ok:true,movement_id:movement.id,status:role==="delivery_staff"?"pending":"posted"},201);
+  }
+
+  if(action==="verify-inventory-movement"){
+   if(deny(["manager","inventory_manager"]))return json({error:"Not authorised"},403);
+   const id=String(body.movement_id||"");
+   const {data:movement,error}=await db.from("fieldflow_inventory_movements").select("id,status,proposed_entries").eq("id",id).maybeSingle();
+   if(error)throw error;if(!movement||movement.status!=="pending")return json({error:"Pending movement not found"},404);
+   const {data,error:postError}=await db.rpc("post_fieldflow_inventory_entries",{p_movement_id:id,p_entries:movement.proposed_entries});
+   if(postError)throw postError;
+   await db.from("fieldflow_inventory_movements").update({verified_by:actor.id}).eq("id",id);
+   return json({ok:true,movement:data});
+  }
+
+  if(action==="list-ledger"){
+   if(deny(["manager","accountant","viewer"]))return json({error:"Not authorised"},403);
+   const kind=String(body.kind||"customer"),id=String(body.party_id||"");
+   if(!id)return json({error:"Party ID is required"},400);
+   if(kind==="customer"){
+    const {data,error}=await db.from("fieldflow_customer_ledger").select("*").eq("customer_id",id).order("entry_date",{ascending:true});
+    if(error)throw error;return json({entries:data||[]});
+   }
+   if(kind==="staff"){
+    const {data,error}=await db.from("fieldflow_staff_ledger").select("*").eq("staff_user_id",id).order("entry_date",{ascending:true});
+    if(error)throw error;return json({entries:data||[]});
+   }
+   return json({error:"Unknown ledger type"},400);
+  }
+
+  if(action==="list-payments"){
+   if(deny(["manager","delivery_manager","delivery_staff","accountant","viewer"]))return json({error:"Not authorised"},403);
+   let q=db.from("fieldflow_payments").select("*,customer:aquanic_customers(id,full_name,whatsapp_number)").order("created_at",{ascending:false}).limit(200);
+   if(role==="delivery_staff")q=q.eq("collected_by",actor.id);
+   const {data,error}=await q;if(error)throw error;return json({payments:data||[]});
+  }
+
+  if(action==="list-whatsapp-rules"||action==="list-whatsapp-outbox"){
+   if(deny(["manager"]))return json({error:"Not authorised"},403);
+   if(action==="list-whatsapp-rules"){
+    const {data,error}=await db.from("fieldflow_whatsapp_rules").select("*").order("event_key");
+    if(error)throw error;return json({rules:data||[]});
+   }
+   const {data,error}=await db.from("fieldflow_whatsapp_outbox").select("*").order("created_at",{ascending:false}).limit(200);
+   if(error)throw error;return json({events:data||[]});
+  }
+
+  if(action==="save-whatsapp-rule"){
+   if(deny(["manager"]))return json({error:"Not authorised"},403);
+   const eventKey=String(body.event_key||""),templateName=String(body.template_name||"").trim(),language=String(body.language_code||"en_US");
+   if(!/^[a-z0-9_]{2,80}$/.test(eventKey)||!/^[a-z0-9_]{1,128}$/i.test(templateName)||!/^[a-z]{2}_[A-Z]{2}$/.test(language))return json({error:"Enter a valid event key, approved template name and locale (e.g. en_US)"},400);
+   const components=Array.isArray(body.components)?body.components:[];
+   const {data,error}=await db.from("fieldflow_whatsapp_rules").upsert({event_key:eventKey,template_name:templateName,language_code:language,components,active:body.active!==false,updated_by:actor.id,updated_at:new Date().toISOString()},{onConflict:"event_key"}).select().single();
+   if(error)throw error;return json({rule:data});
+  }
+
+  if(action==="retry-whatsapp-event"){
+   if(deny(["manager"]))return json({error:"Not authorised"},403);
+   const id=String(body.event_id||"");
+   const {data,error}=await db.from("fieldflow_whatsapp_outbox").update({status:"pending",next_attempt_at:new Date().toISOString(),locked_at:null,last_error:null}).eq("id",id).in("status",["failed","needs_template"]).select("id,status").maybeSingle();
+   if(error)throw error;if(!data)return json({error:"Event not found or not retryable"},404);return json({ok:true,event:data});
+  }
+
+  if(action==="list-team"){
+   if(deny(["manager"]))return json({error:"Not authorised"},403);
+   const {data,error}=await db.from("fieldflow_members").select("user_id,full_name,phone,role,active,created_at").order("created_at");
+   if(error)throw error;
+   const team=await Promise.all((data||[]).map(async m=>{const {data:u}=await db.auth.admin.getUserById(m.user_id);return {...m,email:u?.user?.email||""}}));
+   return json({members:team});
+  }
+
+  if(action==="invite-member"){
+   if(role!=="admin")return json({error:"Only the administrator can invite team members"},403);
+   const name=String(body.full_name||"").trim(),email=String(body.email||"").trim().toLowerCase(),newRole=String(body.role||"");
+   if(name.length<2||!/^\S+@\S+\.\S+$/.test(email)||!roles.includes(newRole)||newRole==="admin")return json({error:"Enter a valid name, email and non-admin role"},400);
+   const {data:invited,error:inviteError}=await db.auth.admin.inviteUserByEmail(email,{data:{full_name:name}});
+   if(inviteError)throw inviteError;if(!invited.user)return json({error:"Invitation was not created"},500);
+   const {error:memberInsertError}=await db.from("fieldflow_members").insert({user_id:invited.user.id,full_name:name,role:newRole,active:true,created_by:actor.id});
+   if(memberInsertError){await db.auth.admin.deleteUser(invited.user.id);throw memberInsertError;}
+   return json({ok:true,member:{user_id:invited.user.id,email,full_name:name,role:newRole}},201);
+  }
+
+  if(action==="update-member"){
+   if(role!=="admin")return json({error:"Only the administrator can update team roles"},403);
+   const id=String(body.user_id||"");
+   if(!id||id===actor.id)return json({error:"You cannot change your own membership"},400);
+   const updates:Record<string,unknown>={};
+   if(typeof body.active==="boolean")updates.active=body.active;
+   if(body.role!==undefined){const nextRole=String(body.role);if(!roles.includes(nextRole))return json({error:"Invalid role"},400);updates.role=nextRole;}
+   if(body.full_name!==undefined)updates.full_name=String(body.full_name).trim();
+   if(!Object.keys(updates).length)return json({error:"No changes provided"},400);
+   const {data,error}=await db.from("fieldflow_members").update({...updates,updated_at:new Date().toISOString()}).eq("user_id",id).select().maybeSingle();
+   if(error)throw error;if(!data)return json({error:"Team member not found"},404);return json({member:data});
+  }
+
+  return json({error:"Unknown Fieldflow action"},400);
+ }catch(error){
+  console.error("fieldflow-api:",error);
+  return json({error:error instanceof Error?error.message:"Fieldflow request failed"},500);
+ }
+});
