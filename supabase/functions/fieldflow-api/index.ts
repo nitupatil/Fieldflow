@@ -337,7 +337,7 @@ Deno.serve(async(req:Request)=>{
    if(!/^[a-z0-9_]{2,80}$/.test(eventKey)||!/^[a-z0-9_]{1,128}$/i.test(templateName)||!/^[a-z]{2}_[A-Z]{2}$/.test(language))return json({error:"Enter a valid event key, approved template name and locale (e.g. en_US)"},400);
    const components=Array.isArray(body.components)?body.components:[];
    const {data,error}=await db.from("fieldflow_whatsapp_rules").upsert({event_key:eventKey,template_name:templateName,language_code:language,components,active:body.active!==false,updated_by:actor.id,updated_at:new Date().toISOString()},{onConflict:"event_key"}).select().single();
-   if(error)throw error;return json({rule:data});
+   if(error)throw error;await db.from("fieldflow_whatsapp_outbox").update({status:"pending",next_attempt_at:new Date().toISOString(),locked_at:null,last_error:null}).eq("event_key",eventKey).eq("status","needs_template");return json({rule:data});
   }
 
   if(action==="retry-whatsapp-event"){
