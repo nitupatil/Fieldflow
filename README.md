@@ -8,6 +8,8 @@ This is the clean rebuild workspace for Fieldflow. The original site remains int
 - `main` — existing published site; intentionally not overwritten yet.
 
 ## Application
+
+Direct entry shortcuts included in the Vite build: `Admin.html`, `TakeOrder.html`, `Delivery.html` and `Inventory.html`. They open the matching module inside the authenticated Fieldflow app.
 - React + TypeScript + Vite.
 - Supabase Auth sign-in and one-time first-administrator setup.
 - Role-aware modules: dashboard, POS, orders, leads, customers, delivery, inventory, accounts/T-ledgers, team, business settings and WhatsApp automation.
