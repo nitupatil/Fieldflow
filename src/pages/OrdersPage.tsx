@@ -3,12 +3,12 @@ import type {FieldflowRole} from "../lib/supabase";
 import {fieldflowApi} from "../lib/api";
 type Order={id:string;order_number:string;status:string;source:string;subtotal:number;delivery_fee:number;total_amount:number;jar_deposit_amount:number;delivery_location_url:string|null;created_at:string;assigned_to:string|null;customer:any;address:any;items:any[]};
 type Staff={user_id:string;full_name:string;phone:string|null};
-const statuses=["received","confirmed","preparing","out_for_delivery","delivered","cancelled"];
+const statuses=["received","confirmed","preparing","out_for_delivery","cancelled"];
 const money=(n:number)=>"₹"+Number(n||0).toLocaleString("en-IN",{maximumFractionDigits:0});
 const title=(s:string)=>s.replaceAll("_"," ").replace(/\b\w/g,x=>x.toUpperCase());
 export default function OrdersPage({role}:{role:FieldflowRole}){
  const [orders,setOrders]=useState<Order[]>([]),[staff,setStaff]=useState<Staff[]>([]),[filter,setFilter]=useState("all"),[search,setSearch]=useState(""),[loading,setLoading]=useState(true),[busy,setBusy]=useState(""),[error,setError]=useState(""),[notice,setNotice]=useState("");
- const canAssign=["admin","manager","delivery_manager"].includes(role),canUpdate=["admin","manager","delivery_manager","delivery_staff"].includes(role);
+ const canAssign=["admin","manager","delivery_manager"].includes(role),canUpdate=["admin","manager","delivery_manager"].includes(role);
  const refresh=useCallback(async()=>{setLoading(true);setError("");try{const o=await fieldflowApi<{orders:Order[]}>("list-orders");setOrders(o.orders||[]);if(canAssign){const s=await fieldflowApi<{users:Staff[]}>("list-delivery-team");setStaff(s.users||[])}}catch(e){setError(e instanceof Error?e.message:"Could not load orders")}finally{setLoading(false)}},[canAssign]);
  useEffect(()=>{void refresh()},[refresh]);
  const filtered=orders.filter(o=>(filter==="all"||o.status===filter)&&(!search||[o.order_number,o.customer?.full_name,o.customer?.whatsapp_number,o.address?.area].some(x=>String(x||"").toLowerCase().includes(search.toLowerCase()))));
