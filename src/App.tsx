@@ -44,13 +44,14 @@ export default function App(){
  const [password,setPassword]=useState("");
  const [fullName,setFullName]=useState("");
  const [bootstrapCode,setBootstrapCode]=useState("");
- const [error,setError]=useState(()=>{const p=new URLSearchParams(window.location.hash.replace(/^#/,""));const code=p.get("error_code");return code==="otp_expired"?"This invitation link has expired or was opened by an email security scanner. Ask your administrator to send a fresh invitation, or use the temporary password provided by your administrator.":p.get("error_description")?decodeURIComponent(p.get("error_description")!.replace(/\+/g," ")): "";});
+ const [error,setError]=useState(()=>{const p=new URLSearchParams(window.location.hash.replace(/^#/,""));const code=p.get("error_code");return code==="otp_expired"?"This invitation link has expired or was opened by an email security scanner. Ask your administrator to send a fresh invitation, or use the temporary password provided by your administrator.":p.get("error_description")?p.get("error_description")!: "";});
  const [newPassword,setNewPassword]=useState("");
  const [confirmNewPassword,setConfirmNewPassword]=useState("");
  const [notice,setNotice]=useState("");
  const [mobileNavOpen,setMobileNavOpen]=useState(false);
  const [stats,setStats]=useState({orders:"—",customers:"—",products:"—",pending:"—",deliveries:"—",sales:"—",collections:"—",receivables:"—",expenses:"—",empty:"—",filled:"—",customerStock:"—"});
  const name=useMemo(()=>member?.full_name||session?.user.user_metadata?.full_name||session?.user.email?.split("@")[0]||"Team member",[member,session]);
+ const inviteConfirmationUrl=useMemo(()=>{const raw=new URLSearchParams(window.location.search).get("confirmation_url");if(!raw)return null;try{const u=new URL(raw);return u.origin==="https://pldwrbjolcytodqedrqc.supabase.co"?u.toString():null}catch{return null}},[]);
 
  useEffect(()=>{
   supabase.auth.getSession().then(({data})=>{setSession(data.session);setLoading(false)});
@@ -135,6 +136,8 @@ export default function App(){
  }
 
  if(loading)return <div className="boot"><div className="brand-mark">F</div><span>Loading Fieldflow…</span></div>;
+
+ if(inviteConfirmationUrl)return <main className="login-screen"><div className="login-brand"><div className="brand-mark">F</div><div><b>Fieldflow</b><small>AQUANIC OPERATIONS</small></div></div><section className="login-card"><div className="eyebrow">SECURE INVITATION</div><h1>You are invited to Fieldflow.</h1><p>Continue to Supabase to securely accept your invitation. This extra confirmation step helps prevent email security scanners from consuming your one-time link.</p><button className="primary full" onClick={()=>window.location.assign(inviteConfirmationUrl)}>Accept invitation →</button></section></main>;
 
  if(!session)return <main className="login-screen">
   <div className="login-brand"><div className="brand-mark">F</div><div><b>Fieldflow</b><small>AQUANIC OPERATIONS</small></div></div>
