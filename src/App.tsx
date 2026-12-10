@@ -102,7 +102,7 @@ export default function App(){
   try{
    const {data,error:signupError}=await supabase.auth.signUp({
     email:email.trim(),password,
-    options:{data:{full_name:fullName.trim()}}
+    options:{data:{full_name:fullName.trim()},emailRedirectTo:window.location.origin+window.location.pathname}
    });
    if(signupError)throw signupError;
    if(!data.session){
