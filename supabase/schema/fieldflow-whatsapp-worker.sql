@@ -1,5 +1,6 @@
 -- Secure one-minute WhatsApp outbox poller. The worker token is generated and stored only in Supabase Vault.
-create extension if not exists pg_net;
+create schema if not exists extensions;
+create extension if not exists pg_net with schema extensions;
 do $$ begin
  if not exists(select 1 from vault.secrets where name='fieldflow_internal_event_secret') then
   perform vault.create_secret(encode(gen_random_bytes(32),'hex'),'fieldflow_internal_event_secret','Internal authentication secret for Fieldflow WhatsApp outbox');
