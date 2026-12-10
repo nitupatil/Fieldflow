@@ -104,14 +104,19 @@ export default function POSPage({role}:{role:FieldflowRole}){
    {showBillModal&&<div className="pos-modal-backdrop pos-bill-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setShowBillModal(false)}}><section className="pos-modal pos-live-bill-modal" role="dialog" aria-modal="true" aria-labelledby="pos-bill-title">
     <div className="pos-modal-head"><div><span className="pos-step-kicker">LIVE PRICE BREAKDOWN</span><h2 id="pos-bill-title">Your current bill</h2><p>Updates instantly when product quantity, floor or jar return changes.</p></div><button type="button" className="pos-modal-close" onClick={()=>setShowBillModal(false)} aria-label="Close">×</button></div>
     <div className="pos-modal-content pos-bill-content">
-     {cartLines.length===0?<div className="empty-state">Select products to start the bill.</div>:cartLines.map(p=><div className="bill-line bill-product-line" key={p.id}><span>{p.name} × {p.qty}<small>{money(p.unitPrice)} each</small></span><b>{money(p.lineTotal)}</b></div>)}
-     <div className="bill-line"><span>Product subtotal</span><b>{money(subtotal)}</b></div>
-     <div className="bill-line"><span>Floor handling <small>₹5 per floor above first floor</small></span><b>{money(floorHandling)}</b></div>
-     <div className="bill-line"><span>New jar refundable deposit <small>{expectedJars+" empty jars expected · ₹150 per new jar"}</small></span><b>{money(deposit)}</b></div>
-     <div className="coupon-apply"><label>Coupon code<input value={couponCode} onChange={e=>{setCouponCode(e.target.value.toUpperCase());setCouponApplied(null);setCouponError("")}} placeholder="Enter coupon code"/></label><button type="button" className="secondary" onClick={()=>void applyCoupon()} disabled={!couponCode||!cartLines.length}>Apply</button>{couponApplied&&<div className="coupon-success">✓ {couponApplied.name} applied · −{money(couponApplied.discount)}</div>}{couponError&&<small className="error">{couponError}</small>}</div>
-     {couponApplied&&<div className="bill-line"><span>Coupon discount ({couponApplied.code})</span><b>−{money(discount)}</b></div>}
-     <div className="bill-total"><span>Total payable</span><strong>{money(total)}</strong></div>
-     <small className="bill-note">Server rechecks coupon limits, service area, pricing and refundable deposits. First floor is excluded from the ₹5 per-floor handling charge.</small>
+     <div className="pos-bill-brand"><div className="pos-bill-logo">A</div><div><b>AQUANIC</b><small>Freshness in Every Drop.</small></div><span>ORDER ESTIMATE</span></div>
+     <div className="pos-bill-caption"><b>Order particulars</b><small>Live calculation · Amounts in INR</small></div>
+     <div className="pos-bill-table-wrap"><table className="pos-bill-table"><thead><tr><th>Sr. No.</th><th>Particulars</th><th>Qty</th><th>Rate</th><th className="amount-col">Amount</th></tr></thead>
+      <tbody>
+       {cartLines.map((p,i)=><tr key={p.id}><td className="sr-col">{i+1}</td><td><b>{p.name}</b><small>{p.size_ltr}L · {p.sku}</small></td><td>{p.qty}</td><td>{money(p.unitPrice)}</td><td className="amount-col">{money(p.lineTotal)}</td></tr>)}
+       <tr className="pos-bill-charge"><td>{cartLines.length+1}</td><td><b>Floor handling charges</b><small>₹5 per floor above first floor</small></td><td>—</td><td>—</td><td className="amount-col">{money(floorHandling)}</td></tr>
+       <tr className="pos-bill-charge"><td>{cartLines.length+2}</td><td><b>Refundable jar deposit</b><small>{expectedJars} empty jars expected · ₹150 per missing jar</small></td><td>—</td><td>—</td><td className="amount-col">{money(deposit)}</td></tr>
+       {couponApplied&&<tr className="pos-bill-discount"><td>{cartLines.length+3}</td><td><b>Coupon discount</b><small>{couponApplied.code}</small></td><td>—</td><td>—</td><td className="amount-col">−{money(discount)}</td></tr>}
+      </tbody>
+     </table></div>
+     <div className="pos-bill-summary"><div><span>Product subtotal</span><b>{money(subtotal)}</b></div><div><span>Additional charges</span><b>{money(floorHandling+deposit)}</b></div>{couponApplied&&<div className="discount-total"><span>Coupon discount</span><b>−{money(discount)}</b></div>}<div className="grand-total"><span>Grand total</span><strong>{money(total)}</strong></div></div>
+     <div className="coupon-apply"><label>Coupon code<input value={couponCode} onChange={e=>{setCouponCode(e.target.value.toUpperCase());setCouponApplied(null);setCouponError("")}} placeholder="Enter coupon code"/></label><button type="button" className="secondary" onClick={()=>void applyCoupon()} disabled={!couponCode||!cartLines.length}>Apply coupon</button>{couponApplied&&<div className="coupon-success">✓ {couponApplied.name} applied · −{money(couponApplied.discount)}</div>}{couponError&&<small className="error">{couponError}</small>}</div>
+     <small className="bill-note">This is an order estimate. Final charges are verified by the server. First floor is excluded from the ₹5 per-floor handling charge.</small>
     </div>
     <div className="pos-modal-footer"><div className="pos-footer-total"><small>Total payable</small><b>{money(total)}</b></div><button type="button" className="secondary" onClick={()=>setShowBillModal(false)}>Back to order</button>{showAddressModal&&<button type="button" className="primary" onClick={()=>setShowBillModal(false)}>Continue address →</button>}</div>
    </section></div>}
