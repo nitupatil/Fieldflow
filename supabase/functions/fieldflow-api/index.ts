@@ -162,6 +162,7 @@ Deno.serve(async(req:Request)=>{
    if(orderError)throw orderError;if(!order)return json({error:"Order not found"},404);
    if(role==="delivery_staff"&&order.assigned_to!==actor.id)return json({error:"This order is not assigned to your account"},403);
    if(!["confirmed","preparing","out_for_delivery","delivered"].includes(order.status))return json({error:"Order is not ready for delivery completion"},409);
+   if(role==="delivery_staff"&&order.status!=="out_for_delivery")return json({error:"Start the assigned delivery before completing it"},409);
    if(!order.customer_id||!order.items?.length)return json({error:"Order is missing customer or item details"},409);
    const holderType=order.assigned_to?"staff":"depot",holderId=order.assigned_to||null;
    const productIds=order.items.map((i:any)=>i.product_id).filter(Boolean);
