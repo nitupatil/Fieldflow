@@ -5,7 +5,8 @@ const secret=(name:string,key="default")=>{const raw=Deno.env.get(name)||"";try{
 const roles=["admin","manager","sales","delivery_manager","delivery_staff","inventory_manager","accountant","viewer"];
 const roleAllows=(role:string,allowed:string[])=>role==="admin"||allowed.includes(role);
 async function postPayment(db:any,payment:any,actorId:string){
- const staffCollection=["order_payment","jar_deposit"].includes(payment.purpose)&&payment.payment_mode==="cash"&&payment.collected_by;\n const cashCode=staffCollection?"STAFF_CASH_CUSTODY":payment.payment_mode==="cash"?"CASH":"BANK";
+ const staffCollection=["order_payment","jar_deposit"].includes(payment.purpose)&&payment.payment_mode==="cash"&&payment.collected_by;
+ const cashCode=staffCollection?"STAFF_CASH_CUSTODY":payment.payment_mode==="cash"?"CASH":"BANK";
  const accountCodes=["CASH","BANK","ACCOUNTS_RECEIVABLE","STAFF_CASH_CUSTODY","JAR_DEPOSIT_LIABILITY","STAFF_PAYABLE","SUPPLIER_PAYABLE","OPERATING_EXPENSE"];
  const {data:accounts,error:accountError}=await db.from("fieldflow_accounts").select("id,code").in("code",accountCodes);
  if(accountError)throw accountError;
