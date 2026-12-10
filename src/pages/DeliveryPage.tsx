@@ -5,7 +5,7 @@ import type {FieldflowRole} from "../lib/supabase";
 type Order={id:string;order_number:string;status:string;total_amount:number;created_at:string;assigned_to:string|null;delivery_location_url:string|null;customer:any;address:any;items:any[]};
 type Item={id:string;name:string;sku:string;unit_label:string;source_product_id:string|null;is_returnable:boolean};
 type Balance={item_id:string;condition:string;location_type:string;location_id:string|null;quantity_on_hand:number};
-export default function DeliveryPage({role,userId}:{role:FieldflowRole;userId:string}){
+const money=(n:number)=>"₹"+Number(n||0).toLocaleString("en-IN",{maximumFractionDigits:0});\nexport default function DeliveryPage({role,userId}:{role:FieldflowRole;userId:string}){
  const [orders,setOrders]=useState<Order[]>([]),[items,setItems]=useState<Item[]>([]),[balances,setBalances]=useState<Balance[]>([]);
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(""),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [stockItem,setStockItem]=useState(""),[stockQty,setStockQty]=useState(""),[completion,setCompletion]=useState<string|null>(null),[empties,setEmpties]=useState("0"),[amount,setAmount]=useState(""),[mode,setMode]=useState("cash"),[note,setNote]=useState("");
