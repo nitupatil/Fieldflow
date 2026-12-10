@@ -56,7 +56,9 @@ npm run dev
 
 The CI workflow runs a TypeScript/Vite production build and fails on high-severity npm dependency advisories.
 
-For GitHub Pages Actions deployment configure repository variables:
+Before the v2 branch is merged to `main`, set Repository Settings → Pages → Build and deployment → Source to **GitHub Actions**. The deploy workflow publishes only after a push to `main` (or manual dispatch).
+
+Configure repository variables:
 - `VITE_SUPABASE_URL`
 - `VITE_SUPABASE_PUBLISHABLE_KEY`
 
