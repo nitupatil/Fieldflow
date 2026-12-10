@@ -1,78 +1,141 @@
-export type PdfDocument = { filename: string; title: string; subtitle?: string; lines: string[] };
+export type InvoicePdfItem = { name: string; quantity: number; rate: number; amount: number; detail?: string };
+export type InvoicePdfCharge = { label: string; amount: number; kind?: "discount" | "charge" };
+export type InvoicePdfData = {
+  filename: string; orderNumber: string; date: string; status: string;
+  customer: string; phone: string; address: string; floor?: string; lift?: string;
+  paymentMode: string; items: InvoicePdfItem[]; subtotal: number;
+  charges: InvoicePdfCharge[]; total: number;
+};
 
-/** Generates a compact, branded Aquanic PDF locally in the browser. */
-export function downloadPdf({ filename, title, subtitle, lines }: PdfDocument) {
-  const ascii = (value: unknown) => String(value ?? "")
-    .replace(/₹/g, "INR ")
-    .replace(/[–—]/g, "-")
-    .replace(/×/g, "x")
-    .replace(/[•·]/g, "-")
-    .replace(/[^\x20-\x7E]/g, "?");
-  const wrap = (value: string, width = 88) => {
-    const words = ascii(value).split(/\s+/);
-    const result: string[] = [];
-    let line = "";
-    for (const word of words) {
-      if (line && (line + " " + word).length > width) { result.push(line); line = word; }
-      else line = line ? line + " " + word : word;
-    }
-    if (line) result.push(line);
-    return result.length ? result : [""];
-  };
-  const bodyLines = lines.flatMap(line => wrap(line));
+const esc = (v: unknown) => String(v ?? "").normalize("NFKD")
+  .replace(/[₹]/g, "Rs. ").replace(/[–—]/g, "-").replace(/[×]/g, "x")
+  .replace(/[^\x20-\x7E]/g, "").replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+const money = (n: number) => "Rs. " + Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+const fmt = (n: number) => Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+
+/** Creates a designed, vector-based A4 invoice PDF with a real item table and automatic pagination. */
+export function downloadInvoicePdf(data: InvoicePdfData) {
+  const W = 595, H = 842, left = 42, right = 553;
   const pages: string[][] = [];
-  for (let i = 0; i < bodyLines.length; i += 39) pages.push(bodyLines.slice(i, i + 39));
-  if (!pages.length) pages.push([]);
-  const objects: string[] = [];
-  objects[1] = "<< /Type /Catalog /Pages 2 0 R >>";
-  objects[3] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
-  objects[4] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>";
-  const pageRefs: number[] = [];
-  pages.forEach((page, index) => {
-    const contentId = 5 + index * 2, pageId = contentId + 1;
-    pageRefs.push(pageId);
-    let stream = "";
-    // Branded header with a simple vector water-drop mark.
-    stream += "q 0.035 0.20 0.34 rg 0 740 595 102 re f Q\n";
-    stream += "q 0.12 0.72 0.83 rg 48 774 34 34 re f Q\n";
-    stream += "BT /F2 17 Tf 0.035 0.20 0.34 rg 56 784 Td (A) Tj ET\n";
-    stream += "BT /F2 19 Tf 1 1 1 rg 94 798 Td (AQUANIC) Tj ET\n";
-    stream += "BT /F1 8 Tf 0.82 0.93 0.97 rg 95 781 Td (FRESHNESS IN EVERY DROP) Tj ET\n";
-    const safeTitle = ascii(title).replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
-    const safeSubtitle = ascii(subtitle || "Aquanic Water").replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
-    stream += `BT /F2 14 Tf 1 1 1 rg 330 797 Td (${safeTitle}) Tj ET\n`;
-    stream += `BT /F1 8 Tf 0.82 0.93 0.97 rg 330 779 Td (${safeSubtitle}) Tj ET\n`;
-    stream += "BT /F1 8 Tf 0.82 0.93 0.97 rg 48 755 Td (Generated " + ascii(new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })) + ") Tj ET\n";
-    stream += "q 0.12 0.72 0.83 RG 1.4 w 48 724 m 547 724 l S Q\n";
-    let y = 704;
-    page.forEach((line, lineIndex) => {
-      const safe = ascii(line).replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
-      const isHeading = /^[A-Z0-9 /&().:-]{3,48}$/.test(ascii(line)) && !/^[- ]+$/.test(ascii(line));
-      if (isHeading && lineIndex > 0) {
-        stream += `BT /F2 9 Tf 0.035 0.36 0.48 rg 48 ${y} Td (${safe}) Tj ET\n`;
-      } else {
-        stream += `BT /F1 9 Tf 0.12 0.17 0.22 rg 48 ${y} Td (${safe}) Tj ET\n`;
-      }
-      y -= 15;
-    });
-    stream += "q 0.90 0.94 0.96 rg 0 0 595 42 re f Q\n";
-    stream += "BT /F2 8 Tf 0.035 0.20 0.34 rg 48 25 Td (AQUANIC WATER  |  THANK YOU FOR CHOOSING US) Tj ET\n";
-    stream += "BT /F1 8 Tf 0.30 0.37 0.42 rg 500 25 Td (" + (index + 1) + "/" + pages.length + ") Tj ET\n";
-    objects[contentId] = `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`;
-    objects[pageId] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentId} 0 R >>`;
+  let ops: string[] = [], y = 0, pageNo = 0;
+  const rgb = (r:number,g:number,b:number) => `${r} ${g} ${b}`;
+  const rect = (x:number, top:number, w:number, h:number, color:string) => ops.push(`q ${color} rg ${x} ${H-top-h} ${w} ${h} re f Q`);
+  const line = (x1:number, top:number, x2:number, color:string, width=0.7) => ops.push(`q ${color} RG ${width} w ${x1} ${H-top} m ${x2} ${H-top} l S Q`);
+  const text = (value:unknown,x:number,top:number,size=9,bold=false,color=rgb(.12,.19,.25)) => {
+    ops.push(`BT /${bold?"F2":"F1"} ${size} Tf ${color} rg 1 0 0 1 ${x} ${H-top-size} Tm (${esc(value)}) Tj ET`);
+  };
+  const rightText = (value:unknown,x:number,top:number,size=9,bold=false,color=rgb(.12,.19,.25)) => {
+    const s=esc(value); text(s, x-Math.min(s.length*size*.53, x-left), top,size,bold,color);
+  };
+  const wrap = (value:string,maxChars:number) => {
+    const words=String(value||"").split(/\s+/); const out:string[]=[]; let row="";
+    for(const word of words){ if(row && (row+" "+word).length>maxChars){out.push(row);row=word;}else row=row?row+" "+word:word; }
+    if(row)out.push(row); return out.length?out:["-"];
+  };
+  function header(){
+    pageNo++;
+    rect(0,0,W,116,rgb(.035,.19,.32));
+    // Droplet emblem (vector)
+    ops.push(`q ${rgb(.12,.72,.82)} rg 58 ${H-72} m 72 ${H-45} 86 ${H-61} 86 ${H-72} c 86 ${H-87} 58 ${H-94} 58 ${H-72} c f Q`);
+    text("AQUANIC",101,31,22,true,rgb(1,1,1));
+    text("FRESHNESS IN EVERY DROP",103,60,8,false,rgb(.73,.91,.95));
+    text("WATER DELIVERY",103,77,7,true,rgb(.45,.78,.85));
+    rightText("TAX INVOICE / RECEIPT",553,34,12,true,rgb(1,1,1));
+    rightText("ORDER  "+data.orderNumber,553,58,9,true,rgb(.76,.91,.95));
+    rightText("Generated by Aquanic",553,78,7,false,rgb(.76,.91,.95));
+    y=139;
+  }
+  function footer(){
+    rect(0,0,W,1,rgb(.12,.72,.82));
+    rect(0,806,W,36,rgb(.94,.97,.98));
+    text("AQUANIC  |  THANK YOU FOR CHOOSING US",left,819,8,true,rgb(.035,.19,.32));
+    rightText("Page "+pageNo,553,819,8,false,rgb(.35,.43,.49));
+  }
+  function finish(){ footer(); pages.push(ops); ops=[]; }
+  function ensure(height:number){ if(y+height>785){finish();header();tableHeader();} }
+  function tableHeader(){
+    rect(left,y,511,27,rgb(.035,.25,.39));
+    text("SR.",left+10,y+8,7,true,rgb(1,1,1));
+    text("PARTICULARS",left+49,y+8,7,true,rgb(1,1,1));
+    rightText("QTY",421,y+8,7,true,rgb(1,1,1));
+    rightText("RATE",483,y+8,7,true,rgb(1,1,1));
+    rightText("AMOUNT",543,y+8,7,true,rgb(1,1,1));
+    y+=27;
+  }
+
+  header();
+  // Order and customer information panels
+  rect(left,y,248,105,rgb(.95,.98,.99)); rect(300,y,253,105,rgb(.95,.98,.99));
+  text("BILL TO",left+12,y+11,7,true,rgb(.05,.43,.55));
+  text(data.customer||"Customer",left+12,y+27,11,true);
+  text("WhatsApp: "+(data.phone||"Not recorded"),left+12,y+47,8);
+  const addressLines=wrap(data.address||"Address not recorded",43);
+  addressLines.slice(0,3).forEach((s,i)=>text(s,left+12,y+63+i*11,7.5));
+  text("ORDER DETAILS",312,y+11,7,true,rgb(.05,.43,.55));
+  text("Order date",312,y+29,7,false,rgb(.4,.47,.52)); rightText(data.date,541,y+28,8,true);
+  text("Status",312,y+48,7,false,rgb(.4,.47,.52)); rightText(data.status,541,y+47,8,true);
+  text("Payment",312,y+67,7,false,rgb(.4,.47,.52)); rightText(data.paymentMode,541,y+66,8,true);
+  if(data.floor || data.lift){text("Floor / Lift",312,y+86,7,false,rgb(.4,.47,.52));rightText([data.floor,data.lift].filter(Boolean).join(" / "),541,y+85,8,true);}
+  y+=121;
+  text("ORDER ITEMS",left,y,9,true,rgb(.035,.25,.39)); y+=17;
+  tableHeader();
+  const rows = data.items.length ? data.items : [{name:"No item details available",quantity:0,rate:0,amount:0}];
+  rows.forEach((item,index)=>{
+    const nameLines=wrap(item.name+(item.detail?" - "+item.detail:""),39);
+    const h=Math.max(31, nameLines.length*10+17); ensure(h);
+    if(index%2===0)rect(left,y,511,h,rgb(.975,.985,.99));
+    text(String(index+1).padStart(2,"0"),left+10,y+10,8,false);
+    nameLines.forEach((s,i)=>text(s,left+49,y+8+i*10,8,i===0));
+    rightText(fmt(item.quantity),421,y+10,8);
+    rightText(money(item.rate),483,y+10,8);
+    rightText(money(item.amount),543,y+10,8,true);
+    line(left,y+h,left+511,rgb(.87,.91,.93),.45); y+=h;
   });
-  objects[2] = `<< /Type /Pages /Kids [${pageRefs.map(id => `${id} 0 R`).join(" ")}] /Count ${pageRefs.length} >>`;
-  let pdf = "%PDF-1.4\n";
-  const offsets = [0];
-  for (let id = 1; id < objects.length; id++) { offsets[id] = pdf.length; pdf += `${id} 0 obj\n${objects[id]}\nendobj\n`; }
-  const xrefOffset = pdf.length;
-  pdf += `xref\n0 ${objects.length}\n0000000000 65535 f \n`;
-  for (let id = 1; id < objects.length; id++) pdf += String(offsets[id]).padStart(10, "0") + " 00000 n \n";
-  pdf += `trailer\n<< /Size ${objects.length} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
-  const blob = new Blob([pdf], { type: "application/pdf" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url; anchor.download = filename.toLowerCase().endsWith(".pdf") ? filename : filename + ".pdf";
-  document.body.appendChild(anchor); anchor.click(); anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+  y+=18;
+  text("BILL SUMMARY",left,y,9,true,rgb(.035,.25,.39)); y+=16;
+  const summary=[{label:"Product subtotal",amount:data.subtotal,kind:"charge" as const},...data.charges];
+  summary.forEach(row=>{
+    ensure(22);
+    const discount=row.kind==="discount";
+    text(row.label,left+10,y+5,8,false,discount?rgb(.12,.52,.36):rgb(.30,.38,.44));
+    rightText((discount?"-":"")+money(Math.abs(row.amount)),543,y+4,8,true,discount?rgb(.12,.52,.36):rgb(.12,.19,.25));
+    line(left,y+20,left+511,rgb(.91,.93,.94),.4); y+=22;
+  });
+  ensure(61);
+  rect(300,y+4,253,48,rgb(.035,.25,.39));
+  text("GRAND TOTAL",314,y+20,9,true,rgb(1,1,1));
+  rightText(money(data.total),539,y+17,16,true,rgb(1,1,1));
+  y+=67;
+  ensure(40);
+  text("NOTES",left,y,7,true,rgb(.05,.43,.55));
+  text("Please retain this receipt for your records. Charges shown are based on the order details.",left,y+13,7,false,rgb(.4,.47,.52));
+  text("For order assistance, contact Aquanic customer support.",left,y+25,7,false,rgb(.4,.47,.52));
+  finish();
+
+  const objects:string[]=[];
+  objects[1]="<< /Type /Catalog /Pages 2 0 R >>";
+  objects[3]="<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
+  objects[4]="<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>";
+  const refs:number[]=[];
+  pages.forEach((page,i)=>{
+    const contentId=5+i*2,pageId=contentId+1;refs.push(pageId);
+    const stream=page.join("\n")+"\n";
+    objects[contentId]=`<< /Length ${stream.length} >>\nstream\n${stream}endstream`;
+    objects[pageId]=`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentId} 0 R >>`;
+  });
+  objects[2]=`<< /Type /Pages /Kids [${refs.map(n=>n+" 0 R").join(" ")}] /Count ${refs.length} >>`;
+  let pdf="%PDF-1.4\n";const offsets=[0];
+  for(let i=1;i<objects.length;i++){offsets[i]=pdf.length;pdf+=`${i} 0 obj\n${objects[i]}\nendobj\n`;}
+  const xref=pdf.length;pdf+=`xref\n0 ${objects.length}\n0000000000 65535 f \n`;
+  for(let i=1;i<objects.length;i++)pdf+=String(offsets[i]).padStart(10,"0")+" 00000 n \n";
+  pdf+=`trailer\n<< /Size ${objects.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  const blob=new Blob([pdf],{type:"application/pdf"}),url=URL.createObjectURL(blob),a=document.createElement("a");
+  a.href=url;a.download=data.filename.toLowerCase().endsWith(".pdf")?data.filename:data.filename+".pdf";
+  document.body.appendChild(a);a.click();a.remove();window.setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+
+// Retained for any simple internal exports; order invoices use downloadInvoicePdf above.
+export type PdfDocument = { filename: string; title: string; subtitle?: string; lines: string[] };
+export function downloadPdf({ filename, title, subtitle, lines }: PdfDocument) {
+  downloadInvoicePdf({filename,orderNumber:subtitle||title,date:new Date().toLocaleString("en-IN"),status:"Generated",customer:"",phone:"",address:lines.join(" | "),paymentMode:"",items:[],subtotal:0,charges:[],total:0});
 }
