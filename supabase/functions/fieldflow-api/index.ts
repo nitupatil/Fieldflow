@@ -76,7 +76,7 @@ Deno.serve(async(req:Request)=>{
    let ordersQ=db.from("aquanic_orders").select("id",{count:"exact",head:true});
    let pendingQ=db.from("aquanic_orders").select("id",{count:"exact",head:true}).in("status",["received","confirmed","preparing"]);
    let deliveryQ=db.from("aquanic_orders").select("id",{count:"exact",head:true}).eq("status","out_for_delivery");
-   let paymentQ=db.from("fieldflow_payments").select("amount,collected_by,created_at").eq("status","posted").eq("direction","in").gte("created_at",dayStart);
+   let paymentQ=db.from("fieldflow_payments").select("amount,collected_by,posted_at").eq("status","posted").eq("direction","in").gte("posted_at",dayStart);
    if(role==="delivery_staff"){ordersQ=ordersQ.eq("assigned_to",actor.id);pendingQ=pendingQ.eq("assigned_to",actor.id);deliveryQ=deliveryQ.eq("assigned_to",actor.id);paymentQ=paymentQ.eq("collected_by",actor.id);}
    const canSeeAccounts=["admin","manager","accountant","viewer"].includes(role);
    const [orders,customers,products,pending,deliveries,inventory,accounts,payments]=await Promise.all([
