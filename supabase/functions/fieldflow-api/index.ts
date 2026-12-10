@@ -4,6 +4,47 @@ const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,
 const secret=(name:string,key="default")=>{const raw=Deno.env.get(name)||"";try{return JSON.parse(raw)[key]||raw}catch{return raw}};
 const roles=["admin","manager","sales","delivery_manager","delivery_staff","inventory_manager","accountant","viewer"];
 const roleAllows=(role:string,allowed:string[])=>role==="admin"||allowed.includes(role);
+async function postPayment(db:any,payment:any,actorId:string){
+ const cashCode=payment.payment_mode==="cash"?(payment.collected_by?"STAFF_CASH_CUSTODY":"CASH"):"BANK";
+ const accountCodes=["CASH","BANK","ACCOUNTS_RECEIVABLE","STAFF_CASH_CUSTODY","JAR_DEPOSIT_LIABILITY","STAFF_PAYABLE","SUPPLIER_PAYABLE","OPERATING_EXPENSE"];
+ const {data:accounts,error:accountError}=await db.from("fieldflow_accounts").select("id,code").in("code",accountCodes);
+ if(accountError)throw accountError;
+ const map=new Map((accounts||[]).map((x:any)=>[x.code,x.id]));
+ const id=(code:string)=>{const v=map.get(code);if(!v)throw new Error("Missing chart-of-accounts code: "+code);return v};
+ const amount=Number(payment.amount),staff=payment.staff_user_id||payment.collected_by||null,customer=payment.customer_id||null;
+ let lines:any[]=[];
+ switch(payment.purpose){
+  case "order_payment":
+   if(!customer)throw new Error("Customer is required for an order payment");
+   lines=[{account_id:id(cashCode),debit:amount,credit:0,staff_user_id:payment.collected_by||null,memo:"Customer payment received"},{account_id:id("ACCOUNTS_RECEIVABLE"),debit:0,credit:amount,customer_id:customer,memo:"Reduce customer receivable"}];break;
+  case "jar_deposit":
+   if(!customer)throw new Error("Customer is required for a jar deposit");
+   lines=[{account_id:id(cashCode),debit:amount,credit:0,staff_user_id:payment.collected_by||null,memo:"Jar deposit received"},{account_id:id("JAR_DEPOSIT_LIABILITY"),debit:0,credit:amount,customer_id:customer,memo:"Customer refundable jar deposit"}];break;
+  case "staff_deposit":
+   if(!staff)throw new Error("Delivery staff member is required for a staff deposit");
+   lines=[{account_id:id(payment.payment_mode==="cash"?"CASH":"BANK"),debit:amount,credit:0,memo:"Staff collection deposited"},{account_id:id("STAFF_CASH_CUSTODY"),debit:0,credit:amount,staff_user_id:staff,memo:"Reduce staff cash held"}];break;
+  case "supplier_payment":
+   lines=[{account_id:id("SUPPLIER_PAYABLE"),debit:amount,credit:0,memo:"Supplier payable settled"},{account_id:id(cashCode),debit:0,credit:amount,memo:"Supplier payment"}];break;
+  case "expense":
+   lines=[{account_id:id("OPERATING_EXPENSE"),debit:amount,credit:0,memo:payment.description||"Operating expense"},{account_id:id(cashCode),debit:0,credit:amount,memo:"Expense paid"}];break;
+  case "commission_accrual":
+   if(!staff)throw new Error("Staff member is required for commission accrual");
+   lines=[{account_id:id("OPERATING_EXPENSE"),debit:amount,credit:0,memo:"Delivery commission accrued"},{account_id:id("STAFF_PAYABLE"),debit:0,credit:amount,staff_user_id:staff,memo:"Commission payable to staff"}];break;
+  case "commission_paid":
+   if(!staff)throw new Error("Staff member is required for commission payment");
+   lines=[{account_id:id("STAFF_PAYABLE"),debit:amount,credit:0,staff_user_id:staff,memo:"Staff commission settled"},{account_id:id(cashCode),debit:0,credit:amount,memo:"Commission payment"}];break;
+  case "customer_refund":
+   if(!customer)throw new Error("Customer is required for a refund");
+   lines=[{account_id:id("JAR_DEPOSIT_LIABILITY"),debit:amount,credit:0,customer_id:customer,memo:"Refund customer deposit"},{account_id:id(cashCode),debit:0,credit:amount,memo:"Customer refund paid"}];break;
+  default:throw new Error("Unsupported payment purpose");
+ }
+ const {data:journal,error:journalError}=await db.rpc("post_fieldflow_journal",{p_journal:{reference:"JV-"+payment.receipt_number,description:payment.description||payment.purpose,source_type:"payment",source_id:payment.id,created_by:actorId,lines}});
+ if(journalError)throw journalError;
+ const {error:updateError}=await db.from("fieldflow_payments").update({status:"posted",journal_id:journal.journal_id,verified_by:actorId,posted_at:new Date().toISOString()}).eq("id",payment.id);
+ if(updateError)throw updateError;
+ return journal;
+}
+
 Deno.serve(async(req:Request)=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
  if(req.method!=="POST")return json({error:"Method not allowed"},405);
@@ -69,6 +110,43 @@ Deno.serve(async(req:Request)=>{
    const {data,error}=await db.from("aquanic_orders").update({assigned_to:userId,assigned_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",orderId).select("id,order_number,assigned_to,assigned_at").maybeSingle();
    if(error)throw error;if(!data)return json({error:"Order not found"},404);
    return json({ok:true,order:data,delivery_staff:target});
+  }
+
+  if(action==="list-delivery-team"){
+   if(deny(["manager","delivery_manager"]))return json({error:"Not authorised"},403);
+   const {data,error}=await db.from("fieldflow_members").select("user_id,full_name,phone").eq("role","delivery_staff").eq("active",true).order("full_name");
+   if(error)throw error;return json({users:data||[]});
+  }
+
+  if(action==="record-payment"){
+   if(deny(["manager","accountant","delivery_staff"]))return json({error:"Not authorised"},403);
+   const purpose=String(body.purpose||"order_payment"),amount=Number(body.amount),mode=String(body.payment_mode||"cash");
+   const allowedPurposes=role==="delivery_staff"?["order_payment","jar_deposit"]:["order_payment","jar_deposit","staff_deposit","supplier_payment","expense","commission_accrual","commission_paid","customer_refund"];
+   if(!allowedPurposes.includes(purpose)||!Number.isFinite(amount)||amount<=0||!["cash","upi","bank","card","other"].includes(mode))return json({error:"Invalid payment details"},400);
+   if(["order_payment","jar_deposit","customer_refund"].includes(purpose)&&!body.customer_id)return json({error:"Select a customer"},400);
+   if(["staff_deposit","commission_accrual","commission_paid"].includes(purpose)&&!body.staff_user_id&&role!=="delivery_staff")return json({error:"Select a staff member"},400);
+   const collectedBy=role==="delivery_staff"?actor.id:(body.collected_by||null);
+   const staffUser=role==="delivery_staff"?actor.id:(body.staff_user_id||collectedBy||null);
+   const partyType=["order_payment","jar_deposit","customer_refund"].includes(purpose)?"customer":["staff_deposit","commission_accrual","commission_paid"].includes(purpose)?"staff":purpose==="supplier_payment"?"supplier":"other";
+   const direction=["order_payment","jar_deposit","staff_deposit"].includes(purpose)?"in":"out";
+   const receipt=String(body.receipt_number||("RCT-"+Date.now().toString(36).toUpperCase()));
+   const {data:payment,error}=await db.from("fieldflow_payments").insert({receipt_number:receipt,purpose,party_type:partyType,customer_id:body.customer_id||null,staff_user_id:staffUser,order_id:body.order_id||null,direction,payment_mode:mode,amount,reference:body.reference||null,description:String(body.description||purpose).slice(0,500),collected_by:collectedBy,status:"pending"}).select().single();
+   if(error)throw error;
+   if(role!=="delivery_staff"){
+    await postPayment(db,payment,actor.id);
+    const {data:posted}=await db.from("fieldflow_payments").select("*").eq("id",payment.id).single();
+    return json({ok:true,payment:posted},201);
+   }
+   return json({ok:true,payment,status:"pending_verification"},201);
+  }
+
+  if(action==="verify-payment"){
+   if(deny(["manager","accountant"]))return json({error:"Not authorised"},403);
+   const id=String(body.payment_id||"");
+   const {data:payment,error}=await db.from("fieldflow_payments").select("*").eq("id",id).eq("status","pending").maybeSingle();
+   if(error)throw error;if(!payment)return json({error:"Pending payment not found"},404);
+   const journal=await postPayment(db,payment,actor.id);
+   return json({ok:true,journal_id:journal.journal_id,payment_id:id});
   }
 
   if(action==="list-customers"){
