@@ -139,7 +139,7 @@ export default function App(){
 
  if(loading)return <div className="boot"><div className="brand-mark">F</div><span>Loading Fieldflow…</span></div>;
 
- if(inviteConfirmationUrl)return <main className="login-screen"><div className="login-brand"><div className="brand-mark">F</div><div><b>Fieldflow</b><small>AQUANIC OPERATIONS</small></div></div><section className="login-card"><div className="eyebrow">SECURE INVITATION</div><h1>You are invited to Fieldflow.</h1><p>Continue to Supabase to securely accept your invitation. This extra confirmation step helps prevent email security scanners from consuming your one-time link.</p><button className="primary full" onClick={()=>window.location.assign(inviteConfirmationUrl)}>Accept invitation →</button></section></main>;
+ if(inviteConfirmationUrl)return <main className="login-screen"><div className="login-brand"><img className="aquanic-brand-logo" src="/other%20image/Aquanic%20Purple%20Wave%20Logo.jpg" alt="Aquanic" /><div className="brand-caption"><b>Fieldflow</b><small>AQUANIC OPERATIONS</small></div></div><section className="login-card"><div className="eyebrow">SECURE INVITATION</div><h1>You are invited to Fieldflow.</h1><p>Continue to Supabase to securely accept your invitation. This extra confirmation step helps prevent email security scanners from consuming your one-time link.</p><button className="primary full" onClick={()=>window.location.assign(inviteConfirmationUrl)}>Accept invitation →</button></section></main>;
 
  if(!session)return <main className="login-screen">
   <div className="login-brand"><div className="brand-mark">F</div><div><b>Fieldflow</b><small>AQUANIC OPERATIONS</small></div></div>
@@ -184,16 +184,26 @@ export default function App(){
  </main>;
 
  const can=(roles:FieldflowRole[])=>roles.includes(member.role)||member.role==="admin";
+ const canAccessPage=(id:Page)=>({
+  dashboard:true,orders:can(["manager","sales","delivery_manager","delivery_staff","accountant","viewer"]),
+  pos:can(["manager","sales"]),customers:can(["manager","sales","delivery_manager","accountant","viewer"]),
+  leads:can(["manager","sales","viewer"]),delivery:can(["manager","delivery_manager","delivery_staff"]),
+  inventory:can(["inventory_manager","manager","delivery_manager","delivery_staff","accountant","viewer"]),
+  accounts:can(["accountant","manager","delivery_manager","delivery_staff"]),
+  coupons:can(["manager"]),automation:can(["manager"]),team:can(["manager"]),settings:can(["manager"])
+ } as Record<Page,boolean>)[id];
+ useEffect(()=>{if(member&&!canAccessPage(page)){setPage("dashboard")}},[member,page]);
+ const visibleNav=nav.filter(n=>canAccessPage(n.id));
  const pageTitle=nav.find(x=>x.id===page)?.label||"Overview";
  return <div className="shell">
   <aside className={mobileNavOpen?"sidebar mobile-open":"sidebar"}>
    <div className="side-brand"><div className="brand-mark">F</div><div><b>Fieldflow</b><small>AQUANIC OPERATIONS</small></div></div>
    <div className="org-switch"><span className="org-dot"/> Aquanic Water <span className="chevron">⌄</span></div>
-   {["WORKSPACE","OPERATIONS","FINANCE","SETTINGS"].map(group=><div className="nav-group" key={group}><div className="nav-label">{group}</div>{nav.filter(n=>n.group===group&&(n.id!=="pos"||can(["manager","sales"]))&&(n.id!=="customers"||can(["manager","sales","delivery_manager","accountant","viewer"]))&&(n.id!=="leads"||can(["manager","sales","viewer"]))&&(n.id!=="accounts"||can(["accountant","manager"]))&&(n.id!=="coupons"||can(["manager"]))&&(n.id!=="inventory"||can(["inventory_manager","manager","delivery_manager","delivery_staff","accountant","viewer"]))&&(n.id!=="team"||can(["manager"]))&&(n.id!=="automation"||can(["manager"]))&&(n.id!=="settings"||can(["manager"]))).map(n=><button key={n.id} onClick={()=>{setPage(n.id);setMobileNavOpen(false)}} className={page===n.id?"nav-item active":"nav-item"}><span className="nav-icon">{n.icon}</span>{n.label}{n.id==="orders"&&stats.pending!=="—"&&stats.pending!=="0"&&<em>{stats.pending}</em>}</button>)}</div>)}
+   {["WORKSPACE","OPERATIONS","FINANCE","SETTINGS"].filter(group=>visibleNav.some(n=>n.group===group)).map(group=><div className="nav-group" key={group}><div className="nav-label">{group}</div>{visibleNav.filter(n=>n.group===group).map(n=><button key={n.id} onClick={()=>{setPage(n.id);setMobileNavOpen(false)}} className={page===n.id?"nav-item active":"nav-item"}><span className="nav-icon">{n.icon}</span>{n.label}{n.id==="orders"&&stats.pending!=="—"&&stats.pending!=="0"&&<em>{stats.pending}</em>}</button>)}</div>)}
    <div className="side-bottom"><div className="user-mini"><div className="avatar">{name.slice(0,1).toUpperCase()}</div><div><b>{name}</b><small>{roleLabels[member.role]}</small></div><button title="Sign out" onClick={()=>supabase.auth.signOut()}>↪</button></div><div className="secure-note">● Secure Supabase session</div></div>
   </aside>
   <main className="main">
-   <header className="topbar"><button className="mobile-menu-toggle" aria-label="Open navigation" onClick={()=>setMobileNavOpen(v=>!v)}>☰</button><button className="mobile-brand" onClick={()=>setPage("dashboard")}><span className="brand-mark">F</span> Fieldflow</button><div className="breadcrumbs">Aquanic <span>/</span> {pageTitle}</div><div className="top-right"><span className="live-dot">● Live workspace</span><button className="icon-btn" title="Refresh" onClick={()=>location.reload()}>↻</button><div className="avatar">{name.slice(0,1).toUpperCase()}</div></div></header>
+   <header className="topbar"><button className="mobile-menu-toggle" aria-label="Open navigation" onClick={()=>setMobileNavOpen(v=>!v)}>☰</button><button className="mobile-brand" onClick={()=>setPage("dashboard")}><img className="mobile-aquanic-logo" src="/other%20image/Aquanic%20Purple%20Wave%20Logo.jpg" alt="Aquanic" /> Fieldflow</button><div className="breadcrumbs">Aquanic <span>/</span> {pageTitle}</div><div className="top-right"><span className="live-dot">● Live workspace</span><button className="icon-btn" title="Refresh" onClick={()=>location.reload()}>↻</button><div className="avatar">{name.slice(0,1).toUpperCase()}</div></div></header>
    <div className="content">
     <div className="page-head"><div><div className="eyebrow">AQUANIC · OPERATIONS PLATFORM</div><h1>{page==="dashboard"?"Good day, "+name.split(" ")[0]+".":pageTitle}</h1><p>{page==="dashboard"?"Your connected operations workspace.":"Manage "+pageTitle.toLowerCase()+" from one connected workspace."}</p></div>{page==="orders"&&can(["manager","sales"])&&<button className="primary" onClick={()=>setPage("pos")}>＋ Create order</button>}</div>
     {page==="pos"?<POSPage role={member.role}/>:page==="coupons"?<CouponsPage role={member.role}/>:page==="leads"?<LeadsPage/>:page==="customers"?<CustomersPage/>:page==="team"?<TeamPage role={member.role} userId={session.user.id}/>:page==="accounts"?<AccountsPage role={member.role}/>:page==="delivery"?<DeliveryPage role={member.role} userId={session.user.id}/>:page==="orders"?<OrdersPage role={member.role}/>:page==="automation"?<WhatsAppAutomationPage role={member.role}/>:page==="inventory"?<InventoryPage role={member.role} userId={session.user.id}/>:page==="settings"?<SettingsPage/>:page==="dashboard"?<div className="admin-dashboard">
