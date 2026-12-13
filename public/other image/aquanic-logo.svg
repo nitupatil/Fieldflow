@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 180" role="img" aria-labelledby="title">
+<title id="title">Aquanic</title>
+<defs><linearGradient id="purple" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#820080"/><stop offset="1" stop-color="#3d075f"/></linearGradient></defs>
+<g fill="url(#purple)"><text x="8" y="132" font-family="Arial, Helvetica, sans-serif" font-size="132" font-weight="800" letter-spacing="-7">Aquanic</text><circle cx="538" cy="28" r="14"/><path d="M180 145 C270 196 430 154 612 118 C536 170 354 189 245 166 C217 160 196 152 180 145Z"/></g>
+<text x="580" y="45" fill="#4a075f" font-family="Arial,sans-serif" font-size="20" font-weight="700">TM</text>
+</svg>
