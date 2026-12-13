@@ -83,7 +83,7 @@ Deno.serve(async(req:Request)=>{
     ordersQ,db.from("aquanic_customers").select("id",{count:"exact",head:true}),
     db.from("aquanic_products").select("id",{count:"exact",head:true}).eq("active",true),
     pendingQ,deliveryQ,
-    role==="delivery_staff"?Promise.resolve({data:[],error:null}):db.from("fieldflow_inventory_summary").select("*").order("name"),
+    role==="delivery_staff"||role==="partner"?Promise.resolve({data:[],error:null}):db.from("fieldflow_inventory_summary").select("*").order("name"),
     canSeeAccounts?db.from("fieldflow_account_balances").select("account_code,total_debit,total_credit,net_debit_balance"):Promise.resolve({data:[],error:null}),
     paymentQ
    ]);
@@ -193,7 +193,7 @@ Deno.serve(async(req:Request)=>{
    if(!movementId){
     const {data:movement,error}=await db.from("fieldflow_inventory_movements").insert({reference:movementRef,movement_type:"delivery",status:"pending",order_id:order.id,customer_id:order.customer_id,staff_user_id:order.assigned_to||actor.id,created_by:actor.id,note:"Delivery completion: "+order.order_number,proposed_entries:entries}).select("id,status,proposed_entries").single();
     if(error)throw error;movementId=movement.id;
-    if(role!=="delivery_staff"){
+    if(!fieldAgent){
      const {error:postError}=await db.rpc("post_fieldflow_inventory_entries",{p_movement_id:movementId,p_entries:entries});
      if(postError)throw postError;
      await db.from("fieldflow_inventory_movements").update({verified_by:actor.id}).eq("id",movementId);
@@ -214,14 +214,14 @@ Deno.serve(async(req:Request)=>{
     if(!paymentId){
      const {data:payment,error}=await db.from("fieldflow_payments").insert({receipt_number:receipt,purpose:"order_payment",party_type:"customer",customer_id:order.customer_id,staff_user_id:order.assigned_to||null,order_id:order.id,direction:"in",payment_mode:mode,amount,description:"Delivery collection for "+order.order_number,collected_by:order.assigned_to||null,status:"pending"}).select().single();
      if(error)throw error;paymentId=payment.id;
-     if(role!=="delivery_staff")await postPayment(db,payment,actor.id);
+     if(role!=="delivery_staff"&&role!=="partner")await postPayment(db,payment,actor.id);
     }else if(existingPayment.status==="pending"&&role!=="delivery_staff"){
      await postPayment(db,existingPayment,actor.id);
     }
    }
    const {data:updated,error:updateError}=await db.from("aquanic_orders").update({status:"delivered",delivery_note:String(body.delivery_note||"").slice(0,1000),updated_at:new Date().toISOString()}).eq("id",order.id).select("id,order_number,status").single();
    if(updateError)throw updateError;
-   return json({ok:true,order:updated,movement_id:movementId,payment_id:paymentId,verification_required:role==="delivery_staff"});
+   return json({ok:true,order:updated,movement_id:movementId,payment_id:paymentId,verification_required:role==="delivery_staff"||role==="partner"});
   }
 
   if(action==="update-order"){
@@ -339,16 +339,16 @@ Deno.serve(async(req:Request)=>{
    ]);
    for(const r of [items,balances,movements])if(r.error)throw r.error;
    let visibleBalances=balances.data||[],visibleMovements=movements.data||[];
-   if(role==="delivery_staff"){visibleBalances=visibleBalances.filter(x=>x.location_type==="staff"&&x.location_id===actor.id);visibleMovements=visibleMovements.filter(x=>x.staff_user_id===actor.id)}
+   if(role==="delivery_staff"||role==="partner"){visibleBalances=visibleBalances.filter(x=>x.location_type==="staff"&&x.location_id===actor.id);visibleMovements=visibleMovements.filter(x=>x.staff_user_id===actor.id)}
    return json({items:items.data||[],balances:visibleBalances,movements:visibleMovements});
   }
 
   if(action==="create-inventory-movement"){
-   if(deny(["manager","delivery_manager","delivery_staff","inventory_manager"]))return json({error:"Not authorised"},403);
+   if(deny(["manager","delivery_manager","delivery_staff","partner","inventory_manager"]))return json({error:"Not authorised"},403);
    const movementType=String(body.movement_type||"");
    const entries=body.entries;
    if(!["opening","purchase","refill","delivery","customer_return","staff_transfer","adjustment","damage","write_off","stock_take"].includes(movementType)||!Array.isArray(entries)||entries.length<1||entries.length>100)return json({error:"Invalid inventory movement"},400);
-   const staffId=role==="delivery_staff"?actor.id:String(body.staff_user_id||"")||null;
+   const fieldAgent=role==="delivery_staff"||role==="partner";\n    const staffId=fieldAgent?actor.id:String(body.staff_user_id||"")||null;
    if(role==="delivery_staff"){
     if(movementType!=="staff_transfer"||entries.length!==2||body.customer_id||body.order_id)return json({error:"Delivery staff can only submit a filled-stock handover from depot to their own stock"},403);
     const from=entries.find((e:any)=>e.location_type==="depot"&&e.condition==="filled"&&Number(e.quantity_delta)<0);
@@ -364,7 +364,7 @@ Deno.serve(async(req:Request)=>{
     if(postError){await db.from("fieldflow_inventory_movements").update({status:"rejected",note:"Posting failed: "+postError.message.slice(0,500)}).eq("id",movement.id);throw postError;}
     await db.from("fieldflow_inventory_movements").update({verified_by:actor.id}).eq("id",movement.id);
    }
-   return json({ok:true,movement_id:movement.id,status:role==="delivery_staff"?"pending":"posted"},201);
+   return json({ok:true,movement_id:movement.id,status:fieldAgent?"pending":"posted"},201);
   }
 
   if(action==="verify-inventory-movement"){
