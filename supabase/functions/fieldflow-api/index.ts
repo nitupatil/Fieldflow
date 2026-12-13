@@ -467,7 +467,6 @@ Deno.serve(async(req:Request)=>{
    const {error:memberInsertError}=await db.from("fieldflow_members").insert({user_id:invited.user.id,full_name:name,role:newRole,active:true,created_by:actor.id});
    if(memberInsertError){await db.auth.admin.deleteUser(invited.user.id);throw memberInsertError;}
     if(newRole==="partner"){const {error:shareError}=await db.rpc("set_fieldflow_partner_share",{p_user_id:invited.user.id,p_share_percent:sharePercent});if(shareError){await db.from("fieldflow_members").delete().eq("user_id",invited.user.id);await db.auth.admin.deleteUser(invited.user.id);throw shareError;}}
-   if(newRole==="partner"){const {error:shareError}=await db.rpc("set_fieldflow_partner_share",{p_user_id:invited.user.id,p_share_percent:sharePercent});if(shareError){await db.from("fieldflow_members").delete().eq("user_id",invited.user.id);await db.auth.admin.deleteUser(invited.user.id);throw shareError;}}
    return json({ok:true,member:{user_id:invited.user.id,email,full_name:name,role:newRole}},201);
   }
 
@@ -475,22 +474,30 @@ Deno.serve(async(req:Request)=>{
    if(role!=="admin")return json({error:"Only the administrator can update team roles"},403);
    const id=String(body.user_id||"");
    if(!id||id===actor.id)return json({error:"You cannot change your own membership"},400);
+   const {data:target,error:targetError}=await db.from("fieldflow_members").select("user_id,role,active").eq("user_id",id).maybeSingle();
+   if(targetError)throw targetError;if(!target)return json({error:"Team member not found"},404);
    const updates:Record<string,unknown>={};
    if(typeof body.active==="boolean")updates.active=body.active;
    if(body.role!==undefined){const nextRole=String(body.role);if(!roles.includes(nextRole))return json({error:"Invalid role"},400);updates.role=nextRole;}
    if(body.full_name!==undefined)updates.full_name=String(body.full_name).trim();
-    if(body.share_percent!==undefined){const percent=Number(body.share_percent);if(target.role!=="partner"||!Number.isFinite(percent)||percent<=0||percent>100)return json({error:"A partner share must be between 0.01 and 100 percent"},400);const {error:shareError}=await db.rpc("set_fieldflow_partner_share",{p_user_id:id,p_share_percent:percent});if(shareError)throw shareError;updates.updated_at=new Date().toISOString();}
-   if(!Object.keys(updates).length)return json({error:"No changes provided"},400);
-   const {data:target,error:targetError}=await db.from("fieldflow_members").select("user_id,role,active").eq("user_id",id).maybeSingle();
-   if(targetError)throw targetError;if(!target)return json({error:"Team member not found"},404);
+   if(body.share_percent!==undefined){
+    const percent=Number(body.share_percent);
+    if(target.role!=="partner"||!Number.isFinite(percent)||percent<=0||percent>100)return json({error:"A partner share must be between 0.01 and 100 percent"},400);
+    const {error:shareError}=await db.rpc("set_fieldflow_partner_share",{p_user_id:id,p_share_percent:percent});
+    if(shareError)throw shareError;
+   }
+   if(!Object.keys(updates).length&&!Object.prototype.hasOwnProperty.call(body,"share_percent"))return json({error:"No changes provided"},400);
    const removingAdmin=target.role==="admin"&&(updates.active===false||(typeof updates.role==="string"&&updates.role!=="admin"));
    if(removingAdmin){
     const {count,error:countError}=await db.from("fieldflow_members").select("user_id",{count:"exact",head:true}).eq("role","admin").eq("active",true).neq("user_id",id);
     if(countError)throw countError;
     if((count||0)<1)return json({error:"At least one other active administrator must remain before this account can be deactivated or changed."},409);
    }
-   const {data,error}=await db.from("fieldflow_members").update({...updates,updated_at:new Date().toISOString()}).eq("user_id",id).select().maybeSingle();
-   if(error)throw error;if(!data)return json({error:"Team member not found"},404);return json({member:data});
+   if(Object.keys(updates).length){
+    const {data,error}=await db.from("fieldflow_members").update({...updates,updated_at:new Date().toISOString()}).eq("user_id",id).select().maybeSingle();
+    if(error)throw error;if(!data)return json({error:"Team member not found"},404);return json({member:data});
+   }
+   return json({ok:true});
   }
 
   return json({error:"Unknown Fieldflow action"},400);
