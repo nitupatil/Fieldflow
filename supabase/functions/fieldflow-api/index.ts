@@ -614,7 +614,7 @@ Deno.serve(async(req:Request)=>{
    let finalUrl:URL;try{finalUrl=new URL(resolved)}catch{return json({error:"Google Maps returned an invalid location link"},400)}
    if(!["google.com","www.google.com","maps.google.com","maps.app.goo.gl","goo.gl"].some(host=>finalUrl.hostname===host||finalUrl.hostname.endsWith("."+host)))return json({error:"The link did not resolve to Google Maps"},400);
    const textValue=resolved+" "+finalUrl.hash;
-   const patterns=[/@(-?\\d{1,2}\\.\\d+),\\s*(-?\\d{1,3}\\.\\d+)/,/!3d(-?\\d{1,2}\\.\\d+)!4d(-?\\d{1,3}\\.\\d+)/,/[?&](?:q|query|ll|destination)=(-?\\d{1,2}\\.\\d+)[,%2C+ ]+(-?\\d{1,3}\\.\\d+)/i];
+   const patterns=[/@(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/,/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/,/[?&](?:q|query|ll|destination)=(-?\d{1,2}\.\d+)[,%2C+ ]+(-?\d{1,3}\.\d+)/i];
    let latitude:number|null=null,longitude:number|null=null;
    for(const pattern of patterns){const match=textValue.match(pattern);if(match){latitude=Number(match[1]);longitude=Number(match[2]);break}}
    if(latitude===null||longitude===null||latitude<-90||latitude>90||longitude<-180||longitude>180)return json({error:"Could not extract coordinates. Open Google Maps, choose Share, and copy the full location link."},400);
