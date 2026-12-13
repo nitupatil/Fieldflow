@@ -142,9 +142,9 @@ function pageAllowed(role:FieldflowRole,id:Page){
   finally{setBusy(false);}
  }
 
- if(loading)return <div className="boot"><div className="brand-mark">F</div><span>Loading Fieldflow…</span></div>;
+ if(loading)return <div className="boot"><img className="aquanic-brand-logo" src="/other%20image/aquanic-logo.svg" alt="Aquanic" /><span>Loading Fieldflow…</span></div>;
 
- if(inviteConfirmationUrl)return <main className="login-screen"><div className="login-brand"><img className="aquanic-brand-logo" src="/other%20image/Aquanic%20Purple%20Wave%20Logo.jpg" alt="Aquanic" /><div className="brand-caption"><b>Fieldflow</b><small>AQUANIC OPERATIONS</small></div></div><section className="login-card"><div className="eyebrow">SECURE INVITATION</div><h1>You are invited to Fieldflow.</h1><p>Continue to Supabase to securely accept your invitation. This extra confirmation step helps prevent email security scanners from consuming your one-time link.</p><button className="primary full" onClick={()=>window.location.assign(inviteConfirmationUrl)}>Accept invitation →</button></section></main>;
+ if(inviteConfirmationUrl)return <main className="login-screen"><div className="login-brand"><img className="aquanic-brand-logo" src="/other%20image/aquanic-logo.svg" alt="Aquanic" /><div className="brand-caption"><b>Fieldflow</b><small>AQUANIC OPERATIONS</small></div></div><section className="login-card"><div className="eyebrow">SECURE INVITATION</div><h1>You are invited to Fieldflow.</h1><p>Continue to Supabase to securely accept your invitation. This extra confirmation step helps prevent email security scanners from consuming your one-time link.</p><button className="primary full" onClick={()=>window.location.assign(inviteConfirmationUrl)}>Accept invitation →</button></section></main>;
 
  if(!session)return <main className="login-screen">
   <div className="login-brand"><div className="brand-mark">F</div><div><b>Fieldflow</b><small>AQUANIC OPERATIONS</small></div></div>
