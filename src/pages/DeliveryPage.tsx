@@ -3,14 +3,16 @@ import type {FormEvent} from "react";
 import {fieldflowApi} from "../lib/api";
 import {supabase} from "../lib/supabase";
 type Order={id:string;order_number:string;status:string;total_amount:number;created_at:string;assigned_to:string|null;delivery_location_url:string|null;customer_phone_snapshot:string|null;customer:any;address:any;items:any[]};
+type StockItem={id:string;name:string;sku:string};
+type Balance={item_id:string;condition:string;location_type:string;location_id:string|null;quantity_on_hand:number};
 const money=(n:number)=>"₹"+Number(n||0).toLocaleString("en-IN",{maximumFractionDigits:0});
 const title=(s:string)=>s.replaceAll("_"," ").replace(/\b\w/g,x=>x.toUpperCase());
-export default function DeliveryPage({userId}:{userId:string}){
- const [orders,setOrders]=useState<Order[]>([]);
+export default function DeliveryPage({userId,role}:{userId:string;role:string}){
+ const [orders,setOrders]=useState<Order[]>([]),[items,setItems]=useState<StockItem[]>([]),[balances,setBalances]=useState<Balance[]>([]);
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(""),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [view,setView]=useState<"active"|"history">("active"),[filter,setFilter]=useState<"all"|"to_start"|"on_way">("all");
  const [completion,setCompletion]=useState<string|null>(null),[empties,setEmpties]=useState("0"),[expectedEmptyJars,setExpectedEmptyJars]=useState(0),[jarDeposit,setJarDeposit]=useState("0"),[baseAmount,setBaseAmount]=useState(0),[amount,setAmount]=useState(""),[mode,setMode]=useState("cash"),[note,setNote]=useState("");
- const refresh=useCallback(async()=>{try{const result=await fieldflowApi<{orders:Order[]}>("list-orders");setOrders(result.orders||[]);setError("")}catch(e){setError(e instanceof Error?e.message:"Could not load assigned deliveries")}finally{setLoading(false)}},[]);
+ const refresh=useCallback(async()=>{try{const [result,stock]=await Promise.all([fieldflowApi<{orders:Order[]}>("list-orders"),role==="delivery_staff"||role==="partner"?Promise.resolve(null):fieldflowApi<{items:StockItem[];balances:Balance[]}>("list-inventory")]);setOrders(result.orders||[]);setItems(stock?.items||[]);setBalances(stock?.balances||[]);setError("")}catch(e){setError(e instanceof Error?e.message:"Could not load delivery workspace")}finally{setLoading(false)}},[role]);
  useEffect(()=>{void refresh()},[refresh]);
  useEffect(()=>{const channel=supabase.channel("delivery-assignments-"+userId).on("postgres_changes",{event:"*",schema:"public",table:"aquanic_orders",filter:"assigned_to=eq."+userId},()=>{void refresh()}).subscribe();return()=>{void supabase.removeChannel(channel)}},[userId,refresh]);
  const activeOrders=orders.filter(o=>!["delivered","cancelled"].includes(o.status));
@@ -22,6 +24,7 @@ export default function DeliveryPage({userId}:{userId:string}){
  return <div className="module-page delivery-staff-page">
   <div className="delivery-view-head"><div><h2>{view==="active"?"My deliveries":"Delivery history"}</h2><p>New assignments appear automatically.</p></div><button className={view==="active"?"secondary":"primary"} onClick={()=>{setView(view==="active"?"history":"active");setFilter("all")}}>{view==="active"?"Delivery history":"Back to active deliveries"}</button></div>
   {error&&<div className="error inline-error">{error}</div>}{notice&&<div className="success-note">{notice}</div>}
+  {role!=="delivery_staff"&&role!=="partner"&&<section className="panel"><div className="panel-head"><div><h2>Delivery stock</h2><p>Filled and empty containers currently assigned to delivery staff.</p></div></div><div className="delivery-stock-grid">{items.map(item=>{const filled=balances.filter(x=>x.item_id===item.id&&x.condition==="filled"&&x.location_type==="depot").reduce((n,x)=>n+x.quantity_on_hand,0),empty=balances.filter(x=>x.item_id===item.id&&x.condition==="empty"&&x.location_type==="depot").reduce((n,x)=>n+x.quantity_on_hand,0);return <div className="delivery-stock" key={item.id}><b>{item.name}</b><small>{item.sku}</small><div><strong>{filled}</strong><span>Filled</span><strong>{empty}</strong><span>Empty</span></div></div>})}</div></section>}
   {view==="active"&&<div className="delivery-filter-row">{([["all","All"],["to_start","To start"],["on_way","On the way"]] as const).map(([key,label])=><button key={key} className={filter===key?"selected":""} onClick={()=>setFilter(key)}>{label}<span>{key==="all"?activeOrders.length:key==="to_start"?activeOrders.filter(o=>["received","confirmed","preparing"].includes(o.status)).length:activeOrders.filter(o=>o.status==="out_for_delivery").length}</span></button>)}</div>}
   {loading?<div className="panel empty-state">Loading deliveries…</div>:visible.length===0?<div className="panel empty-state">{view==="history"?"No completed deliveries yet.":"No assigned deliveries. New assignments will appear here automatically."}</div>:visible.map(order=>{
    const address=order.address||{},customer=order.customer||{},phone=customer.whatsapp_number||order.customer_phone_snapshot||"";
