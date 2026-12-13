@@ -259,7 +259,8 @@ Deno.serve(async(req:Request)=>{
    const payableTotal=baseOrderTotal+jarDepositAdjustment;
    let paymentId:string|null=null;
    if(!Number.isInteger(emptyCollected)||emptyCollected<0||emptyCollected>emptyExpected)return json({error:"Empty jar return quantity must be between zero and the expected jar count"},400);
-   if(!Number.isFinite(jarDepositAdjustment)||jarDepositAdjustment<0||jarDepositAdjustment>emptyExpected*150)return json({error:"Invalid refundable jar deposit adjustment"},400);
+   const maxJarDeposit=Math.max(Number(order.jar_deposit_amount||0),emptyExpected*150);
+   if(!Number.isFinite(jarDepositAdjustment)||jarDepositAdjustment<0||jarDepositAdjustment>maxJarDeposit)return json({error:"Invalid refundable jar deposit adjustment"},400);
    if(!Number.isFinite(amount)||amount<0||amount>payableTotal+0.01||!["cash","upi","bank","card","other","credit"].includes(mode)||(mode==="credit"&&amount!==0))return json({error:"Invalid payment collection details. For credit orders, select On credit and collect ₹0."},400);
    if(amount>0){
     const receipt="RCT-"+order.order_number;
