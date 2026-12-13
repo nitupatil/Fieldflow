@@ -466,6 +466,7 @@ Deno.serve(async(req:Request)=>{
    if(inviteError)throw inviteError;if(!invited.user)return json({error:"Invitation was not created"},500);
    const {error:memberInsertError}=await db.from("fieldflow_members").insert({user_id:invited.user.id,full_name:name,role:newRole,active:true,created_by:actor.id});
    if(memberInsertError){await db.auth.admin.deleteUser(invited.user.id);throw memberInsertError;}
+   if(newRole==="partner"){const {error:shareError}=await db.rpc("set_fieldflow_partner_share",{p_user_id:invited.user.id,p_share_percent:sharePercent});if(shareError){await db.from("fieldflow_members").delete().eq("user_id",invited.user.id);await db.auth.admin.deleteUser(invited.user.id);throw shareError;}}
    return json({ok:true,member:{user_id:invited.user.id,email,full_name:name,role:newRole}},201);
   }
 
@@ -478,7 +479,6 @@ Deno.serve(async(req:Request)=>{
    if(body.role!==undefined){const nextRole=String(body.role);if(!roles.includes(nextRole))return json({error:"Invalid role"},400);updates.role=nextRole;}
    if(body.full_name!==undefined)updates.full_name=String(body.full_name).trim();
     if(body.share_percent!==undefined){const percent=Number(body.share_percent);if(target.role!=="partner"||!Number.isFinite(percent)||percent<=0||percent>100)return json({error:"A partner share must be between 0.01 and 100 percent"},400);const {error:shareError}=await db.rpc("set_fieldflow_partner_share",{p_user_id:id,p_share_percent:percent});if(shareError)throw shareError;updates.updated_at=new Date().toISOString();}
-    if(body.share_percent!==undefined){const percent=Number(body.share_percent);if(target.role!=="partner"||!Number.isFinite(percent)||percent<=0||percent>100)return json({error:"A partner share must be between 0.01 and 100 percent"},400);const {error:shareError}=await db.rpc("set_fieldflow_partner_share",{p_user_id:id,p_share_percent:percent});if(shareError)throw shareError;}
    if(!Object.keys(updates).length)return json({error:"No changes provided"},400);
    const {data:target,error:targetError}=await db.from("fieldflow_members").select("user_id,role,active").eq("user_id",id).maybeSingle();
    if(targetError)throw targetError;if(!target)return json({error:"Team member not found"},404);
