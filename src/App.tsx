@@ -147,7 +147,7 @@ function pageAllowed(role:FieldflowRole,id:Page){
  if(inviteConfirmationUrl)return <main className="login-screen"><div className="login-brand"><img className="aquanic-brand-logo" src="/other%20image/aquanic-logo.svg" alt="Aquanic" /><div className="brand-caption"><b>Fieldflow</b><small>AQUANIC OPERATIONS</small></div></div><section className="login-card"><div className="eyebrow">SECURE INVITATION</div><h1>You are invited to Fieldflow.</h1><p>Continue to Supabase to securely accept your invitation. This extra confirmation step helps prevent email security scanners from consuming your one-time link.</p><button className="primary full" onClick={()=>window.location.assign(inviteConfirmationUrl)}>Accept invitation →</button></section></main>;
 
  if(!session)return <main className="login-screen">
-  <div className="login-brand"><div className="brand-mark">F</div><div><b>Fieldflow</b><small>AQUANIC OPERATIONS</small></div></div>
+  <div className="login-brand"><img className="aquanic-brand-logo" src="/other%20image/aquanic-logo.svg" alt="Aquanic" /><div><b>Fieldflow</b><small>AQUANIC OPERATIONS</small></div></div>
   <section className="login-card">
    <div className="eyebrow">{mode==="login"?"SECURE TEAM ACCESS":"ONE-TIME OWNER SETUP"}</div>
    <h1>{mode==="login"?"Welcome back.":"Create first admin."}</h1>
@@ -166,7 +166,7 @@ function pageAllowed(role:FieldflowRole,id:Page){
  </main>;
 
  if(member?.must_change_password)return <main className="login-screen">
-  <div className="login-brand"><div className="brand-mark">F</div><div><b>Fieldflow</b><small>SECURE FIRST LOGIN</small></div></div>
+  <div className="login-brand"><img className="aquanic-brand-logo" src="/other%20image/aquanic-logo.svg" alt="Aquanic" /><div><b>Fieldflow</b><small>SECURE FIRST LOGIN</small></div></div>
   <section className="login-card"><div className="eyebrow">ONE-TIME PASSWORD CHANGE</div><h1>Set your personal password.</h1><p>Your administrator created a temporary password for this account. Change it now before accessing Aquanic operations.</p>
    <form onSubmit={changeFirstPassword}><label>New password<input type="password" autoComplete="new-password" minLength={8} required value={newPassword} onChange={e=>setNewPassword(e.target.value)} placeholder="At least 8 characters"/></label><label>Confirm new password<input type="password" autoComplete="new-password" minLength={8} required value={confirmNewPassword} onChange={e=>setConfirmNewPassword(e.target.value)} placeholder="Enter it again"/></label>{error&&<div className="error">{error}</div>}{notice&&<div className="callout">{notice}</div>}<button className="primary full" disabled={busy}>{busy?"Updating…":"Save password & continue →"}</button></form>
    <button className="text-switch" onClick={()=>supabase.auth.signOut()}>Sign out</button>
@@ -174,7 +174,7 @@ function pageAllowed(role:FieldflowRole,id:Page){
  </main>;
 
  if(!member)return <main className="login-screen">
-  <div className="login-brand"><div className="brand-mark">F</div><div><b>Fieldflow</b><small>ACCESS CONTROL</small></div></div>
+  <div className="login-brand"><img className="aquanic-brand-logo" src="/other%20image/aquanic-logo.svg" alt="Aquanic" /><div><b>Fieldflow</b><small>ACCESS CONTROL</small></div></div>
   <section className="login-card">
    <div className="eyebrow">SUPABASE ACCOUNT VERIFIED</div><h1>Finish administrator setup.</h1>
    <p>{error||"This account is not assigned to a Fieldflow role. If this is the first administrator, enter the one-time bootstrap code."}</p>
@@ -193,7 +193,7 @@ function pageAllowed(role:FieldflowRole,id:Page){
  const pageTitle=nav.find(x=>x.id===page)?.label||"Overview";
  return <div className="shell">
   <aside className={mobileNavOpen?"sidebar mobile-open":"sidebar"}>
-   <div className="side-brand"><div className="brand-mark">F</div><div><b>Fieldflow</b><small>AQUANIC OPERATIONS</small></div></div>
+   <div className="side-brand"><img className="aquanic-brand-logo" src="/other%20image/aquanic-logo.svg" alt="Aquanic" /><div><b>Fieldflow</b><small>AQUANIC OPERATIONS</small></div></div>
    <div className="org-switch"><span className="org-dot"/> Aquanic Water <span className="chevron">⌄</span></div>
    {["WORKSPACE","OPERATIONS","FINANCE","SETTINGS"].filter(group=>visibleNav.some(n=>n.group===group)).map(group=><div className="nav-group" key={group}><div className="nav-label">{group}</div>{visibleNav.filter(n=>n.group===group).map(n=><button key={n.id} onClick={()=>{setPage(n.id);setMobileNavOpen(false)}} className={page===n.id?"nav-item active":"nav-item"}><span className="nav-icon">{n.icon}</span>{n.label}{n.id==="orders"&&stats.pending!=="—"&&stats.pending!=="0"&&<em>{stats.pending}</em>}</button>)}</div>)}
    <div className="side-bottom"><div className="user-mini"><div className="avatar">{name.slice(0,1).toUpperCase()}</div><div><b>{name}</b><small>{roleLabels[member.role]}</small></div><button title="Sign out" onClick={()=>supabase.auth.signOut()}>↪</button></div><div className="secure-note">● Secure Supabase session</div></div>
