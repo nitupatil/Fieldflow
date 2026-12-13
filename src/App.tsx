@@ -36,7 +36,7 @@ const nav: {id:Page;label:string;icon:string;group:string}[] = [
 
 function pageAllowed(role:FieldflowRole,id:Page){
  if(role==="admin")return true;
- const rules:Record<Page,FieldflowRole[]>={dashboard:[],orders:["manager","sales","delivery_manager","delivery_staff","accountant","viewer"],pos:["manager","sales"],customers:["manager","sales","delivery_manager","accountant","viewer"],leads:["manager","sales","viewer"],delivery:["manager","delivery_manager","delivery_staff"],inventory:["inventory_manager","manager","delivery_manager","delivery_staff","accountant","viewer"],accounts:["accountant","manager"],coupons:["manager"],automation:["manager"],team:["manager"],settings:["manager"]};
+ const rules:Record<Page,FieldflowRole[]>={dashboard:[],orders:["manager","sales","delivery_manager","delivery_staff","partner","accountant","viewer"],pos:["manager","sales"],customers:["manager","sales","delivery_manager","accountant","viewer"],leads:["manager","sales","viewer"],delivery:["manager","delivery_manager","delivery_staff","partner"],inventory:["inventory_manager","manager","delivery_manager","delivery_staff","accountant","viewer"],accounts:["accountant","manager"],coupons:["manager"],automation:["manager"],team:["manager"],settings:["manager"]};
  return id==="dashboard"||rules[id].includes(role);
 }
 
