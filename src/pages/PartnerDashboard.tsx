@@ -8,7 +8,6 @@ export default function PartnerDashboard(){
  const [data,setData]=useState<Data|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState("");
  useEffect(()=>{fieldflowApi<Data>("partner-summary").then(setData).catch(e=>setError(e instanceof Error?e.message:"Could not load partner statement")).finally(()=>setLoading(false))},[]);
  const current=data?.monthly?.[0];
- const totalShare=(data?.monthly||[]).reduce((n,m)=>n+Number(m.estimated_share||0),0);
  return <div className="module-page partner-dashboard">
   <div className="module-toolbar"><div><h2>Partner statement</h2><p>Your ownership, business performance and estimated monthly share.</p></div><span className="tag">PERSONAL ACCOUNT</span></div>
   {error&&<div className="error inline-error">{error}</div>}
