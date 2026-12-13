@@ -14,6 +14,7 @@ import POSPage from "./pages/POSPage";
 import SettingsPage from "./pages/SettingsPage";
 import LeadsPage from "./pages/LeadsPage";
 import CouponsPage from "./pages/CouponsPage";
+import DeliveryProfilePanel from "./components/DeliveryProfilePanel";
 
 type Page = "dashboard"|"pos"|"orders"|"leads"|"customers"|"inventory"|"delivery"|"accounts"|"automation"|"team"|"settings"|"coupons";
 type Member = { role: FieldflowRole; active: boolean; full_name?: string; must_change_password?: boolean };
@@ -57,6 +58,7 @@ export default function App(){
  const [confirmNewPassword,setConfirmNewPassword]=useState("");
  const [notice,setNotice]=useState("");
  const [mobileNavOpen,setMobileNavOpen]=useState(false);
+ const [showProfile,setShowProfile]=useState(false);
  const [stats,setStats]=useState({orders:"—",customers:"—",products:"—",pending:"—",deliveries:"—",sales:"—",collections:"—",receivables:"—",expenses:"—",empty:"—",filled:"—",customerStock:"—"});
  const name=useMemo(()=>member?.full_name||session?.user.user_metadata?.full_name||session?.user.email?.split("@")[0]||"Team member",[member,session]);
  const inviteConfirmationUrl=useMemo(()=>{const raw=new URLSearchParams(window.location.search).get("confirmation_url");if(!raw)return null;try{const u=new URL(raw);return u.origin==="https://pldwrbjolcytodqedrqc.supabase.co"?u.toString():null}catch{return null}},[]);
@@ -145,12 +147,12 @@ export default function App(){
   finally{setBusy(false);}
  }
 
- if(loading)return <div className="boot"><img className="aquanic-brand-logo" src="https://nitupatil.github.io/other%20image/aquanic-logo.svg" alt="Aquanic" /><span>Loading Fieldflow…</span></div>;
+ if(loading)return <div className="boot"><img className="aquanic-brand-logo" src="./aquanic-logo.svg" alt="Aquanic" /><span>Loading Fieldflow…</span></div>;
 
- if(inviteConfirmationUrl)return <main className="login-screen"><div className="login-brand"><img className="aquanic-brand-logo" src="https://nitupatil.github.io/other%20image/aquanic-logo.svg" alt="Aquanic" /><div className="brand-caption"><b>Fieldflow</b><small>AQUANIC OPERATIONS</small></div></div><section className="login-card"><div className="eyebrow">SECURE INVITATION</div><h1>You are invited to Fieldflow.</h1><p>Continue to Supabase to securely accept your invitation. This extra confirmation step helps prevent email security scanners from consuming your one-time link.</p><button className="primary full" onClick={()=>window.location.assign(inviteConfirmationUrl)}>Accept invitation →</button></section></main>;
+ if(inviteConfirmationUrl)return <main className="login-screen"><div className="login-brand"><img className="aquanic-brand-logo" src="./aquanic-logo.svg" alt="Aquanic" /><div className="brand-caption"><b>Fieldflow</b><small>AQUANIC OPERATIONS</small></div></div><section className="login-card"><div className="eyebrow">SECURE INVITATION</div><h1>You are invited to Fieldflow.</h1><p>Continue to Supabase to securely accept your invitation. This extra confirmation step helps prevent email security scanners from consuming your one-time link.</p><button className="primary full" onClick={()=>window.location.assign(inviteConfirmationUrl)}>Accept invitation →</button></section></main>;
 
  if(!session)return <main className="login-screen">
-  <div className="login-brand"><img className="aquanic-brand-logo" src="https://nitupatil.github.io/other%20image/aquanic-logo.svg" alt="Aquanic" /><div><b>Fieldflow</b><small>AQUANIC OPERATIONS</small></div></div>
+  <div className="login-brand"><img className="aquanic-brand-logo" src="./aquanic-logo.svg" alt="Aquanic" /><div><b>Fieldflow</b><small>AQUANIC OPERATIONS</small></div></div>
   <section className="login-card">
    <div className="eyebrow">{mode==="login"?"SECURE TEAM ACCESS":"ONE-TIME OWNER SETUP"}</div>
    <h1>{mode==="login"?"Welcome back.":"Create first admin."}</h1>
@@ -169,7 +171,7 @@ export default function App(){
  </main>;
 
  if(member?.must_change_password)return <main className="login-screen">
-  <div className="login-brand"><img className="aquanic-brand-logo" src="https://nitupatil.github.io/other%20image/aquanic-logo.svg" alt="Aquanic" /><div><b>Fieldflow</b><small>SECURE FIRST LOGIN</small></div></div>
+  <div className="login-brand"><img className="aquanic-brand-logo" src="./aquanic-logo.svg" alt="Aquanic" /><div><b>Fieldflow</b><small>SECURE FIRST LOGIN</small></div></div>
   <section className="login-card"><div className="eyebrow">ONE-TIME PASSWORD CHANGE</div><h1>Set your personal password.</h1><p>Your administrator created a temporary password for this account. Change it now before accessing Aquanic operations.</p>
    <form onSubmit={changeFirstPassword}><label>New password<input type="password" autoComplete="new-password" minLength={8} required value={newPassword} onChange={e=>setNewPassword(e.target.value)} placeholder="At least 8 characters"/></label><label>Confirm new password<input type="password" autoComplete="new-password" minLength={8} required value={confirmNewPassword} onChange={e=>setConfirmNewPassword(e.target.value)} placeholder="Enter it again"/></label>{error&&<div className="error">{error}</div>}{notice&&<div className="callout">{notice}</div>}<button className="primary full" disabled={busy}>{busy?"Updating…":"Save password & continue →"}</button></form>
    <button className="text-switch" onClick={()=>supabase.auth.signOut()}>Sign out</button>
@@ -177,7 +179,7 @@ export default function App(){
  </main>;
 
  if(!member)return <main className="login-screen">
-  <div className="login-brand"><img className="aquanic-brand-logo" src="https://nitupatil.github.io/other%20image/aquanic-logo.svg" alt="Aquanic" /><div><b>Fieldflow</b><small>ACCESS CONTROL</small></div></div>
+  <div className="login-brand"><img className="aquanic-brand-logo" src="./aquanic-logo.svg" alt="Aquanic" /><div><b>Fieldflow</b><small>ACCESS CONTROL</small></div></div>
   <section className="login-card">
    <div className="eyebrow">SUPABASE ACCOUNT VERIFIED</div><h1>Finish administrator setup.</h1>
    <p>{error||"This account is not assigned to a Fieldflow role. If this is the first administrator, enter the one-time bootstrap code."}</p>
@@ -197,16 +199,16 @@ export default function App(){
  const pageTitle=nav.find(x=>x.id===page)?.label||"Overview";
  return <div className="shell">
   <aside className={mobileNavOpen?"sidebar mobile-open":"sidebar"}>
-   <div className="side-brand"><img className="aquanic-brand-logo" src="https://nitupatil.github.io/other%20image/aquanic-logo.svg" alt="Aquanic" /><div><b>Fieldflow</b><small>AQUANIC OPERATIONS</small></div></div>
+   <div className="side-brand"><img className="aquanic-brand-logo" src="./aquanic-logo.svg" alt="Aquanic" /><div><b>Fieldflow</b><small>AQUANIC OPERATIONS</small></div></div>
    <div className="org-switch"><span className="org-dot"/> Aquanic Water <span className="chevron">⌄</span></div>
    {["WORKSPACE","OPERATIONS","FINANCE","SETTINGS"].filter(group=>visibleNav.some(n=>n.group===group)).map(group=><div className="nav-group" key={group}><div className="nav-label">{group}</div>{visibleNav.filter(n=>n.group===group).map(n=><button key={n.id} onClick={()=>{setPage(n.id);setMobileNavOpen(false)}} className={page===n.id?"nav-item active":"nav-item"}><span className="nav-icon">{n.icon}</span>{n.label}{n.id==="orders"&&stats.pending!=="—"&&stats.pending!=="0"&&<em>{stats.pending}</em>}</button>)}</div>)}
    <div className="side-bottom"><div className="user-mini"><div className="avatar">{name.slice(0,1).toUpperCase()}</div><div><b>{name}</b><small>{roleLabels[member.role]}</small></div><button title="Sign out" onClick={()=>supabase.auth.signOut()}>↪</button></div><div className="secure-note">● Secure Supabase session</div></div>
   </aside>
   <main className="main">
-   <header className="topbar"><button className="mobile-menu-toggle" aria-label="Open navigation" onClick={()=>setMobileNavOpen(v=>!v)}>☰</button><button className="mobile-brand" onClick={()=>setPage("dashboard")}><img className="mobile-aquanic-logo" src="https://nitupatil.github.io/other%20image/aquanic-logo.svg" alt="Aquanic" /> Fieldflow</button><div className="breadcrumbs">Aquanic <span>/</span> {pageTitle}</div><div className="top-right"><span className="live-dot">● Live workspace</span><button className="icon-btn" title="Refresh" onClick={()=>location.reload()}>↻</button><div className="avatar">{name.slice(0,1).toUpperCase()}</div></div></header>
+   <header className="topbar"><button className="mobile-menu-toggle" aria-label="Open navigation" onClick={()=>setMobileNavOpen(v=>!v)}>☰</button><button className="mobile-brand" onClick={()=>setPage("dashboard")}><img className="mobile-aquanic-logo" src="./aquanic-logo.svg" alt="Aquanic" /> Fieldflow</button><div className="breadcrumbs">Aquanic <span>/</span> {pageTitle}</div><div className="top-right"><span className="live-dot">● Live workspace</span><button className="icon-btn" title="Refresh" onClick={()=>location.reload()}>↻</button>{(member.role==="delivery_staff"||member.role==="partner")?<button className="avatar profile-avatar" title="Profile & statement" aria-label="Open profile and statement" onClick={()=>setShowProfile(true)}>{name.slice(0,1).toUpperCase()}</button>:<div className="avatar">{name.slice(0,1).toUpperCase()}</div>}</div></header>
    <div className="content">
     <div className="page-head"><div><div className="eyebrow">AQUANIC · OPERATIONS PLATFORM</div><h1>{page==="dashboard"?"Good day, "+name.split(" ")[0]+".":pageTitle}</h1><p>{page==="dashboard"?"Your connected operations workspace.":"Manage "+pageTitle.toLowerCase()+" from one connected workspace."}</p></div>{page==="orders"&&can(["manager","sales"])&&<button className="primary" onClick={()=>setPage("pos")}>＋ Create order</button>}</div>
-    {page==="pos"?<POSPage role={member.role}/>:page==="coupons"?<CouponsPage role={member.role}/>:page==="leads"?<LeadsPage/>:page==="customers"?<CustomersPage/>:page==="team"?<TeamPage role={member.role} userId={session.user.id}/>:page==="accounts"?<AccountsPage role={member.role}/>:page==="delivery"?<DeliveryPage role={member.role}/>:page==="orders"?<OrdersPage role={member.role}/>:page==="automation"?<WhatsAppAutomationPage role={member.role}/>:page==="inventory"?<InventoryPage role={member.role} userId={session.user.id}/>:page==="settings"?<SettingsPage role={member.role}/>:page==="dashboard"?<div className="admin-dashboard">
+    {page==="pos"?<POSPage role={member.role}/>:page==="coupons"?<CouponsPage role={member.role}/>:page==="leads"?<LeadsPage/>:page==="customers"?<CustomersPage/>:page==="team"?<TeamPage role={member.role} userId={session.user.id}/>:page==="accounts"?<AccountsPage role={member.role}/>:page==="delivery"?<DeliveryPage userId={session.user.id}/>:page==="orders"?<OrdersPage role={member.role}/>:page==="automation"?<WhatsAppAutomationPage role={member.role}/>:page==="inventory"?<InventoryPage role={member.role} userId={session.user.id}/>:page==="settings"?<SettingsPage role={member.role}/>:page==="dashboard"?<div className="admin-dashboard">
      <section className="admin-hero">
       <div className="admin-hero-copy">
        <span className="hero-kicker"><i/> AQUANIC OPERATIONS</span>
@@ -287,7 +289,8 @@ export default function App(){
     <footer>Fieldflow ERP <span>·</span> Asia/Kolkata <span>·</span> INR <span>·</span> FY 2026–27</footer>
    </div>
   </main>
- </div>;
+ {showProfile&&(member.role==="delivery_staff"||member.role==="partner")&&<DeliveryProfilePanel userId={session.user.id} name={name} role={roleLabels[member.role]} onClose={()=>setShowProfile(false)}/>}
+  </div>;
 }
 function money(n:number|string|undefined){return "₹"+Number(n||0).toLocaleString("en-IN",{maximumFractionDigits:0})}
 function Metric({label,value,hint,icon}:{label:string;value:string;hint:string;icon:string}){return <section className="metric-card"><div className="metric-top"><span>{label}</span><i>{icon}</i></div><strong>{value}</strong><small>{hint}</small></section>}
