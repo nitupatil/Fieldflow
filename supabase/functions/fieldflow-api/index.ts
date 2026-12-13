@@ -188,11 +188,24 @@ Deno.serve(async(req:Request)=>{
    return json({orders:data||[],role});
   }
 
+  if(action==="get-delivery-summary"){
+   if(deny(["manager","delivery_manager","delivery_staff","partner"]))return json({error:"Not authorised"},403);
+   const orderId=String(body.order_id||"");
+   if(!orderId)return json({error:"Order is required"},400);
+   const {data:order,error}=await db.from("aquanic_orders").select("id,order_number,status,assigned_to,total_amount,jar_deposit_amount,delivery_jar_deposit,delivery_empty_jars_expected,delivery_empty_jars_collected").eq("id",orderId).maybeSingle();
+   if(error)throw error;if(!order)return json({error:"Order not found"},404);
+   if((role==="delivery_staff"||role==="partner")&&order.assigned_to!==actor.id)return json({error:"This order is not assigned to your account"},403);
+   const expected=Number(order.delivery_empty_jars_expected||0);
+   const currentDeposit=Number(order.delivery_jar_deposit??order.jar_deposit_amount??0);
+   const baseTotal=Math.max(0,Number(order.total_amount||0)-Number(order.jar_deposit_amount||0));
+   return json({order_id:order.id,expected_empty_jars:expected,empty_jars_collected:Number(order.delivery_empty_jars_collected||0),current_delivery_deposit:currentDeposit,base_total_amount:baseTotal,total_amount:Number(order.total_amount||0)});
+  }
+
   if(action==="complete-delivery"){
    if(deny(["manager","delivery_manager","delivery_staff","partner"]))return json({error:"Not authorised"},403);
    const orderId=String(body.order_id||"");
    if(!orderId)return json({error:"Order is required"},400);
-   const {data:order,error:orderError}=await db.from("aquanic_orders").select("id,order_number,status,assigned_to,customer_id,total_amount,items:aquanic_order_items(product_id,quantity),address:aquanic_addresses!aquanic_orders_address_id_fkey(floor_number,lift_available)").eq("id",orderId).maybeSingle();
+   const {data:order,error:orderError}=await db.from("aquanic_orders").select("id,order_number,status,assigned_to,customer_id,total_amount,jar_deposit_amount,delivery_jar_deposit,delivery_empty_jars_expected,delivery_empty_jars_collected,items:aquanic_order_items(product_id,quantity),address:aquanic_addresses!aquanic_orders_address_id_fkey(floor_number,lift_available)").eq("id",orderId).maybeSingle();
    if(orderError)throw orderError;if(!order)return json({error:"Order not found"},404);
    if((role==="delivery_staff"||role==="partner")&&order.assigned_to!==actor.id)return json({error:"This order is not assigned to your account"},403);
    if(!["confirmed","preparing","out_for_delivery","delivered"].includes(order.status))return json({error:"Order is not ready for delivery completion"},409);
@@ -239,8 +252,15 @@ Deno.serve(async(req:Request)=>{
     await db.from("fieldflow_inventory_movements").update({verified_by:actor.id}).eq("id",movementId);
    }
    const amount=Number(body.amount_collected||0),mode=String(body.payment_mode||"cash");
+   const emptyExpected=Number(order.delivery_empty_jars_expected||0);
+   const emptyCollected=Number(body.empty_jars_collected||0);
+   const jarDepositAdjustment=Number(body.jar_deposit_adjustment??order.delivery_jar_deposit??order.jar_deposit_amount??0);
+   const baseOrderTotal=Math.max(0,Number(order.total_amount||0)-Number(order.jar_deposit_amount||0));
+   const payableTotal=baseOrderTotal+jarDepositAdjustment;
    let paymentId:string|null=null;
-   if(!Number.isFinite(amount)||amount<0||amount>Number(order.total_amount)+0.01||!["cash","upi","bank","card","other"].includes(mode))return json({error:"Invalid payment collection details; collection cannot exceed the order total"},400);
+   if(!Number.isInteger(emptyCollected)||emptyCollected<0||emptyCollected>emptyExpected)return json({error:"Empty jar return quantity must be between zero and the expected jar count"},400);
+   if(!Number.isFinite(jarDepositAdjustment)||jarDepositAdjustment<0||jarDepositAdjustment>emptyExpected*150)return json({error:"Invalid refundable jar deposit adjustment"},400);
+   if(!Number.isFinite(amount)||amount<0||amount>payableTotal+0.01||!["cash","upi","bank","card","other","credit"].includes(mode)||(mode==="credit"&&amount!==0))return json({error:"Invalid payment collection details. For credit orders, select On credit and collect ₹0."},400);
    if(amount>0){
     const receipt="RCT-"+order.order_number;
     const {data:existingPayment,error:paymentLookupError}=await db.from("fieldflow_payments").select("*").eq("receipt_number",receipt).maybeSingle();
@@ -254,7 +274,7 @@ Deno.serve(async(req:Request)=>{
      await postPayment(db,existingPayment,actor.id);
     }
    }
-   const {data:updated,error:updateError}=await db.from("aquanic_orders").update({status:"delivered",delivery_note:String(body.delivery_note||"").slice(0,1000),updated_at:new Date().toISOString()}).eq("id",order.id).select("id,order_number,status").single();
+   const {data:updated,error:updateError}=await db.from("aquanic_orders").update({status:"delivered",delivery_note:String(body.delivery_note||"").slice(0,1000),delivery_empty_jars_collected:emptyCollected,delivery_jar_deposit:jarDepositAdjustment,payment_method:mode==="credit"?"credit":order.payment_method,updated_at:new Date().toISOString()}).eq("id",order.id).select("id,order_number,status").single();
    if(updateError)throw updateError;
    let incentiveRecord:any=null;
    const incentiveStaffId=order.assigned_to||null;
@@ -289,7 +309,7 @@ Deno.serve(async(req:Request)=>{
      incentiveRecord=createdIncentive;
     }
    }
-   return json({ok:true,order:updated,movement_id:movementId,payment_id:paymentId,incentive:incentiveRecord,verification_required:role==="delivery_staff"||role==="partner"});
+   return json({ok:true,order:updated,movement_id:movementId,payment_id:paymentId,incentive:incentiveRecord,payment_status:mode==="credit"?"credit":amount+0.01>=payableTotal?"paid":"partial",verification_required:role==="delivery_staff"||role==="partner"});
   }
 
   if(action==="update-order"){
@@ -448,14 +468,16 @@ Deno.serve(async(req:Request)=>{
   }
 
   if(action==="list-ledger"){
-   if(deny(["manager","accountant","viewer"]))return json({error:"Not authorised"},403);
+   if(deny(["manager","accountant","viewer","delivery_staff","partner"]))return json({error:"Not authorised"},403);
    const kind=String(body.kind||"customer"),id=String(body.party_id||"");
    if(!id)return json({error:"Party ID is required"},400);
    if(kind==="customer"){
+    if(role==="delivery_staff"||role==="partner")return json({error:"Delivery staff can only view their own statement"},403);
     const {data,error}=await db.from("fieldflow_customer_ledger").select("*").eq("customer_id",id).order("entry_date",{ascending:true});
     if(error)throw error;return json({entries:data||[]});
    }
    if(kind==="staff"){
+    if((role==="delivery_staff"||role==="partner")&&id!==actor.id)return json({error:"You can only view your own staff statement"},403);
     const {data,error}=await db.from("fieldflow_staff_ledger").select("*").eq("staff_user_id",id).order("entry_date",{ascending:true});
     if(error)throw error;return json({entries:data||[]});
    }
@@ -578,6 +600,25 @@ Deno.serve(async(req:Request)=>{
     if(error)throw error;if(!data)return json({error:"Team member not found"},404);return json({member:data});
    }
    return json({ok:true});
+  }
+
+  if(action==="resolve-map-link"){
+   if(deny(["manager","sales"]))return json({error:"Not authorised"},403);
+   const raw=String(body.url||"").trim();
+   let input:URL;
+   try{input=new URL(raw)}catch{return json({error:"Enter a valid Google Maps link"},400)}
+   const allowed=["maps.app.goo.gl","goo.gl","google.com","www.google.com","maps.google.com"];
+   if(input.protocol!=="https:"||!allowed.some(host=>input.hostname===host||input.hostname.endsWith("."+host)))return json({error:"Only secure Google Maps links are supported"},400);
+   let resolved=input.toString();
+   try{const response=await fetch(resolved,{redirect:"follow",headers:{"User-Agent":"Mozilla/5.0 Fieldflow location resolver"}});resolved=response.url||resolved;}catch{return json({error:"Could not open this Google Maps link. Paste a full Google Maps link containing coordinates."},400)}
+   let finalUrl:URL;try{finalUrl=new URL(resolved)}catch{return json({error:"Google Maps returned an invalid location link"},400)}
+   if(!["google.com","www.google.com","maps.google.com","maps.app.goo.gl","goo.gl"].some(host=>finalUrl.hostname===host||finalUrl.hostname.endsWith("."+host)))return json({error:"The link did not resolve to Google Maps"},400);
+   const textValue=resolved+" "+finalUrl.hash;
+   const patterns=[/@(-?\\d{1,2}\\.\\d+),\\s*(-?\\d{1,3}\\.\\d+)/,/!3d(-?\\d{1,2}\\.\\d+)!4d(-?\\d{1,3}\\.\\d+)/,/[?&](?:q|query|ll|destination)=(-?\\d{1,2}\\.\\d+)[,%2C+ ]+(-?\\d{1,3}\\.\\d+)/i];
+   let latitude:number|null=null,longitude:number|null=null;
+   for(const pattern of patterns){const match=textValue.match(pattern);if(match){latitude=Number(match[1]);longitude=Number(match[2]);break}}
+   if(latitude===null||longitude===null||latitude<-90||latitude>90||longitude<-180||longitude>180)return json({error:"Could not extract coordinates. Open Google Maps, choose Share, and copy the full location link."},400);
+   return json({latitude,longitude,resolved_url:resolved});
   }
 
   return json({error:"Unknown Fieldflow action"},400);
