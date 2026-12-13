@@ -645,3 +645,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid #087f9528;border-color
 .delivery-incentive-list>div{display:flex;justify-content:space-between;gap:10px;font-size:10px;color:#74868d}
 .delivery-incentive-list strong{color:#087b59;white-space:nowrap}
 @media(max-width:600px){.delivery-earnings-grid{grid-template-columns:1fr}.delivery-earning-highlight strong{font-size:26px}.delivery-earning-balance strong{font-size:23px}.delivery-earnings-meta{display:grid;gap:6px}}
+
+.accounts-period-select{min-width:145px;max-width:190px;padding:9px 12px;border:1px solid #dce5e8;border-radius:10px;background:#fff;color:#344b56;font:inherit;font-size:12px}
+.profit-loss-panel{margin-bottom:16px}
+@media(max-width:600px){.profit-loss-panel .panel-head{align-items:flex-start;flex-direction:column}.accounts-period-select{max-width:none;width:100%}}
