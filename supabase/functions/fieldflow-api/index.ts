@@ -254,6 +254,8 @@ Deno.serve(async(req:Request)=>{
      await postPayment(db,existingPayment,actor.id);
     }
    }
+   const {data:updated,error:updateError}=await db.from("aquanic_orders").update({status:"delivered",delivery_note:String(body.delivery_note||"").slice(0,1000),updated_at:new Date().toISOString()}).eq("id",order.id).select("id,order_number,status").single();
+   if(updateError)throw updateError;
    let incentiveRecord:any=null;
    const incentiveStaffId=order.assigned_to||null;
    if(incentiveStaffId){
@@ -287,8 +289,6 @@ Deno.serve(async(req:Request)=>{
      incentiveRecord=createdIncentive;
     }
    }
-   const {data:updated,error:updateError}=await db.from("aquanic_orders").update({status:"delivered",delivery_note:String(body.delivery_note||"").slice(0,1000),updated_at:new Date().toISOString()}).eq("id",order.id).select("id,order_number,status").single();
-   if(updateError)throw updateError;
    return json({ok:true,order:updated,movement_id:movementId,payment_id:paymentId,incentive:incentiveRecord,verification_required:role==="delivery_staff"||role==="partner"});
   }
 
