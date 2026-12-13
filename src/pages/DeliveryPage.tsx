@@ -7,7 +7,7 @@ type Item={id:string;name:string;sku:string;unit_label:string;source_product_id:
 type Balance={item_id:string;condition:string;location_type:string;location_id:string|null;quantity_on_hand:number};
 type Earnings={total_earned:number;earned_this_month:number;cash_collected:number;cash_deposited:number;cash_held:number;pending_incentive:number;net_payable_to_aquanic:number;recent_incentives:{id:string;order_number:string;floor_number:number;lift_available:boolean;commissionable_floors:number;rate_per_floor:number;amount:number;created_at:string}[]};
 const money=(n:number)=>"₹"+Number(n||0).toLocaleString("en-IN",{maximumFractionDigits:0});
-export default function DeliveryPage({role,userId}:{role:FieldflowRole;userId:string}){
+export default function DeliveryPage({role}:{role:FieldflowRole}){
  const [orders,setOrders]=useState<Order[]>([]),[items,setItems]=useState<Item[]>([]),[balances,setBalances]=useState<Balance[]>([]);
  const [earnings,setEarnings]=useState<Earnings|null>(null);
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(""),[error,setError]=useState(""),[notice,setNotice]=useState("");
