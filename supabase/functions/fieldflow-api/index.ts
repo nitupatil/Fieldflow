@@ -446,20 +446,9 @@ Deno.serve(async(req:Request)=>{
    const rows=(monthly||[]).map((m:any)=>({...m,share_percent:percent,estimated_share:Math.max(0,Number(m.net_profit||0))*percent/100}));
    return json({share_percent:percent,monthly:rows,settlements:settlements||[]});
   }
-\n
-  if(action==="partner-summary"){
-   if(role!=="partner"&&role!=="admin"&&role!=="accountant")return json({error:"Not authorised"},403);
-   const partnerId=role==="partner"?actor.id:String(body.user_id||actor.id);
-   const {data:share,error:shareError}=await db.from("fieldflow_partner_shares").select("share_percent").eq("user_id",partnerId).maybeSingle();
-   if(shareError)throw shareError;
-   const {data:monthly,error:monthlyError}=await db.from("fieldflow_monthly_profit_summary").select("*").order("month_start",{ascending:false}).limit(12);
-   if(monthlyError)throw monthlyError;
-   const {data:settlements,error:settlementError}=await db.from("fieldflow_partner_settlements").select("*").eq("partner_user_id",partnerId).order("settlement_date",{ascending:false}).limit(100);
-   if(settlementError)throw settlementError;
-   const percent=Number(share?.share_percent||0);
-   return json({share_percent:percent,monthly:(monthly||[]).map((m:any)=>({...m,estimated_share:Math.max(0,Number(m.net_profit||0))*percent/100})),settlements:settlements||[]});
-  }
-\n  if(action==="list-team"){
+
+
+  if(action==="list-team"){
    if(deny(["manager"]))return json({error:"Not authorised"},403);
    const {data,error}=await db.from("fieldflow_members").select("user_id,full_name,phone,role,active,created_at").order("created_at");
    if(error)throw error;
@@ -471,7 +460,9 @@ Deno.serve(async(req:Request)=>{
    if(role!=="admin")return json({error:"Only the administrator can invite team members"},403);
    const name=String(body.full_name||"").trim(),email=String(body.email||"").trim().toLowerCase(),newRole=String(body.role||"");
    if(name.length<2||!/^\S+@\S+\.\S+$/.test(email)||!roles.includes(newRole))return json({error:"Enter a valid name, email and role"},400);
-   const sharePercent=Number(body.share_percent||0);\n    if(newRole==="partner"&&(!Number.isFinite(sharePercent)||sharePercent<=0||sharePercent>100))return json({error:"Enter a partner share between 0.01 and 100 percent"},400);\n    const {data:invited,error:inviteError}=await db.auth.admin.inviteUserByEmail(email,{data:{full_name:name}});
+   const sharePercent=Number(body.share_percent||0);
+    if(newRole==="partner"&&(!Number.isFinite(sharePercent)||sharePercent<=0||sharePercent>100))return json({error:"Enter a partner share between 0.01 and 100 percent"},400);
+    const {data:invited,error:inviteError}=await db.auth.admin.inviteUserByEmail(email,{data:{full_name:name}});
    if(inviteError)throw inviteError;if(!invited.user)return json({error:"Invitation was not created"},500);
    const {error:memberInsertError}=await db.from("fieldflow_members").insert({user_id:invited.user.id,full_name:name,role:newRole,active:true,created_by:actor.id});
    if(memberInsertError){await db.auth.admin.deleteUser(invited.user.id);throw memberInsertError;}
@@ -485,7 +476,9 @@ Deno.serve(async(req:Request)=>{
    const updates:Record<string,unknown>={};
    if(typeof body.active==="boolean")updates.active=body.active;
    if(body.role!==undefined){const nextRole=String(body.role);if(!roles.includes(nextRole))return json({error:"Invalid role"},400);updates.role=nextRole;}
-   if(body.full_name!==undefined)updates.full_name=String(body.full_name).trim();\n    if(body.share_percent!==undefined){const percent=Number(body.share_percent);if(target.role!=="partner"||!Number.isFinite(percent)||percent<=0||percent>100)return json({error:"A partner share must be between 0.01 and 100 percent"},400);const {error:shareError}=await db.rpc("set_fieldflow_partner_share",{p_user_id:id,p_share_percent:percent});if(shareError)throw shareError;}
+   if(body.full_name!==undefined)updates.full_name=String(body.full_name).trim();
+    if(body.share_percent!==undefined){const percent=Number(body.share_percent);if(target.role!=="partner"||!Number.isFinite(percent)||percent<=0||percent>100)return json({error:"A partner share must be between 0.01 and 100 percent"},400);const {error:shareError}=await db.rpc("set_fieldflow_partner_share",{p_user_id:id,p_share_percent:percent});if(shareError)throw shareError;}
+    if(body.share_percent!==undefined){const percent=Number(body.share_percent);if(target.role!=="partner"||!Number.isFinite(percent)||percent<=0||percent>100)return json({error:"A partner share must be between 0.01 and 100 percent"},400);const {error:shareError}=await db.rpc("set_fieldflow_partner_share",{p_user_id:id,p_share_percent:percent});if(shareError)throw shareError;}
    if(!Object.keys(updates).length)return json({error:"No changes provided"},400);
    const {data:target,error:targetError}=await db.from("fieldflow_members").select("user_id,role,active").eq("user_id",id).maybeSingle();
    if(targetError)throw targetError;if(!target)return json({error:"Team member not found"},404);
