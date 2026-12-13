@@ -467,6 +467,17 @@ Deno.serve(async(req:Request)=>{
    const {data,error}=await db.from("fieldflow_members").select("user_id,full_name,role,phone").eq("active",true).order("full_name");
    if(error)throw error;return json({staff:data||[]});
   }
+   if(action==="get-profit-loss-summary"){
+    if(deny(["manager","accountant"]))return json({error:"Not authorised"},403);
+    const fromDate=body.from_date?String(body.from_date):null;
+    const toDate=body.to_date?String(body.to_date):null;
+    if((fromDate&&!/^\d{4}-\d{2}-\d{2}$/.test(fromDate))||(toDate&&!/^\d{4}-\d{2}-\d{2}$/.test(toDate))||(fromDate&&toDate&&fromDate>toDate))return json({error:"Invalid profit and loss date range"},400);
+    const {data,error}=await db.rpc("fieldflow_profit_loss_summary",{p_from_date:fromDate,p_to_date:toDate});
+    if(error)throw error;
+    const row=Array.isArray(data)?data[0]:data;
+    return json({total_income:Number(row?.total_income||0),total_expenses:Number(row?.total_expenses||0),net_profit:Number(row?.net_profit||0),from_date:fromDate,to_date:toDate});
+   }
+
 
   if(action==="list-payments"){
    if(deny(["manager","delivery_manager","delivery_staff","accountant","viewer"]))return json({error:"Not authorised"},403);
