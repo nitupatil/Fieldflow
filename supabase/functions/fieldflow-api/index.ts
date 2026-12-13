@@ -147,7 +147,7 @@ Deno.serve(async(req:Request)=>{
   }
 
   if(action==="list-orders"){
-   if(deny(["manager","sales","delivery_manager","delivery_staff","viewer"]))return json({error:"Not authorised"},403);
+   if(deny(["manager","sales","delivery_manager","delivery_staff","partner","viewer"]))return json({error:"Not authorised"},403);
    let q=db.from("aquanic_orders").select("id,order_number,status,source,subtotal,delivery_fee,total_amount,jar_deposit_amount,payment_method,delivery_date,delivery_time_preference,delivery_location_url,customer_note,customer_phone_snapshot,created_at,assigned_to,assigned_at,confirmed_at,customer:aquanic_customers!aquanic_orders_customer_id_fkey(id,whatsapp_number,full_name),address:aquanic_addresses!aquanic_orders_address_id_fkey(id,flat_number,floor_number,building_name,street_address,area,landmark,city,postal_code,latitude,longitude,lift_available,distance_km,delivery_instructions),items:aquanic_order_items(id,product_id,product_name_snapshot,size_ltr_snapshot,quantity,unit_price,line_total)").order("created_at",{ascending:false}).limit(200);
    if(role==="delivery_staff"||role==="partner")q=q.eq("assigned_to",actor.id);
    const {data,error}=await q;if(error)throw error;
@@ -228,7 +228,7 @@ Deno.serve(async(req:Request)=>{
    const id=String(body.order_id||""),status=String(body.status||"");
    if(!id||!["received","confirmed","preparing","out_for_delivery","cancelled"].includes(status))return json({error:"Invalid order update. Use the delivery completion workflow to mark an order delivered."},400);
    if((role==="delivery_staff"||role==="partner")&&status!=="out_for_delivery")return json({error:"Delivery staff can only start an assigned delivery; use Complete Delivery to close it"},403);
-   if(deny(["manager","delivery_manager","delivery_staff"]))return json({error:"Not authorised"},403);
+   if(deny(["manager","delivery_manager","delivery_staff","partner"]))return json({error:"Not authorised"},403);
    let q=db.from("aquanic_orders").update({status,updated_at:new Date().toISOString(),...(status==="confirmed"?{confirmed_at:new Date().toISOString()}:{}),...(body.delivery_note?{delivery_note:String(body.delivery_note).slice(0,1000)}:{})}).eq("id",id);
    if(role==="delivery_staff"||role==="partner")q=q.eq("assigned_to",actor.id);
    const {data,error}=await q.select("id,order_number,status,assigned_to").maybeSingle();
@@ -466,6 +466,7 @@ Deno.serve(async(req:Request)=>{
    if(inviteError)throw inviteError;if(!invited.user)return json({error:"Invitation was not created"},500);
    const {error:memberInsertError}=await db.from("fieldflow_members").insert({user_id:invited.user.id,full_name:name,role:newRole,active:true,created_by:actor.id});
    if(memberInsertError){await db.auth.admin.deleteUser(invited.user.id);throw memberInsertError;}
+    if(newRole==="partner"){const {error:shareError}=await db.rpc("set_fieldflow_partner_share",{p_user_id:invited.user.id,p_share_percent:sharePercent});if(shareError){await db.from("fieldflow_members").delete().eq("user_id",invited.user.id);await db.auth.admin.deleteUser(invited.user.id);throw shareError;}}
    if(newRole==="partner"){const {error:shareError}=await db.rpc("set_fieldflow_partner_share",{p_user_id:invited.user.id,p_share_percent:sharePercent});if(shareError){await db.from("fieldflow_members").delete().eq("user_id",invited.user.id);await db.auth.admin.deleteUser(invited.user.id);throw shareError;}}
    return json({ok:true,member:{user_id:invited.user.id,email,full_name:name,role:newRole}},201);
   }
