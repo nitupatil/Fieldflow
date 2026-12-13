@@ -348,7 +348,8 @@ Deno.serve(async(req:Request)=>{
    const movementType=String(body.movement_type||"");
    const entries=body.entries;
    if(!["opening","purchase","refill","delivery","customer_return","staff_transfer","adjustment","damage","write_off","stock_take"].includes(movementType)||!Array.isArray(entries)||entries.length<1||entries.length>100)return json({error:"Invalid inventory movement"},400);
-   const fieldAgent=role==="delivery_staff"||role==="partner";\n    const staffId=fieldAgent?actor.id:String(body.staff_user_id||"")||null;
+   const fieldAgent=role==="delivery_staff"||role==="partner";
+    const staffId=fieldAgent?actor.id:String(body.staff_user_id||"")||null;
    if(role==="delivery_staff"){
     if(movementType!=="staff_transfer"||entries.length!==2||body.customer_id||body.order_id)return json({error:"Delivery staff can only submit a filled-stock handover from depot to their own stock"},403);
     const from=entries.find((e:any)=>e.location_type==="depot"&&e.condition==="filled"&&Number(e.quantity_delta)<0);
