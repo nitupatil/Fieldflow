@@ -39,3 +39,19 @@ join public.fieldflow_journal_lines jl on jl.journal_id=je.id
 join public.fieldflow_accounts a on a.id=jl.account_id
 where je.status='posted' and a.account_type in('income','expense')
 group by date_trunc('month',je.entry_date)::date;
+
+create or replace function public.set_fieldflow_partner_share(p_user_id uuid,p_share_percent numeric)
+returns void language plpgsql security definer set search_path=''
+as $$
+declare v_total numeric(7,2);
+begin
+ if p_user_id is null or p_share_percent<=0 or p_share_percent>100 then raise exception 'Partner share must be between 0.01 and 100 percent'; end if;
+ if not exists(select 1 from public.fieldflow_members where user_id=p_user_id and role='partner' and active) then raise exception 'Select an active partner account'; end if;
+ select coalesce(sum(share_percent),0) into v_total from public.fieldflow_partner_shares where user_id<>p_user_id;
+ if v_total+p_share_percent>100 then raise exception 'Total partner ownership cannot exceed 100 percent'; end if;
+ insert into public.fieldflow_partner_shares(user_id,share_percent) values(p_user_id,p_share_percent)
+ on conflict(user_id) do update set share_percent=excluded.share_percent,updated_at=now();
+end; $$;
+revoke all on function public.set_fieldflow_partner_share(uuid,numeric) from public,anon,authenticated;
+grant execute on function public.set_fieldflow_partner_share(uuid,numeric) to service_role;
+grant select on public.fieldflow_monthly_profit_summary to authenticated;
