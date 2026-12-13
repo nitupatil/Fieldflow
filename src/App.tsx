@@ -34,7 +34,12 @@ const nav: {id:Page;label:string;icon:string;group:string}[] = [
  {id:"settings",label:"Settings",icon:"⚙",group:"SETTINGS"}
 ];
 
-export default function App(){
+function pageAllowed(role:FieldflowRole,id:Page){
+ if(role==="admin")return true;
+ const rules:Record<Page,FieldflowRole[]>={dashboard:[],orders:["manager","sales","delivery_manager","delivery_staff","accountant","viewer"],pos:["manager","sales"],customers:["manager","sales","delivery_manager","accountant","viewer"],leads:["manager","sales","viewer"],delivery:["manager","delivery_manager","delivery_staff"],inventory:["inventory_manager","manager","delivery_manager","delivery_staff","accountant","viewer"],accounts:["accountant","manager","delivery_manager","delivery_staff"],coupons:["manager"],automation:["manager"],team:["manager"],settings:["manager"]};
+ return id==="dashboard"||rules[id].includes(role);
+}
+\nexport default function App(){
  const [session,setSession]=useState<Session|null>(null);
  const [member,setMember]=useState<Member|null>(null);
  const [page,setPageState]=useState<Page>(()=>{const requested=new URLSearchParams(window.location.search).get("page") as Page|null;const allowed:Page[]=["dashboard","pos","orders","leads","customers","delivery","inventory","accounts","team","automation","settings","coupons"];return requested&&allowed.includes(requested)?requested:"dashboard"});
@@ -74,7 +79,7 @@ export default function App(){
   return()=>{live=false};
  },[session]);
 
- useEffect(()=>{
+ useEffect(()=>{if(member&&!pageAllowed(member.role,page)){setPage("dashboard")}},[member,page]);\n\n useEffect(()=>{
   if(!session||!member)return;
   let live=true;
   fieldflowApi<any>("dashboard").then(data=>{
@@ -184,16 +189,7 @@ export default function App(){
  </main>;
 
  const can=(roles:FieldflowRole[])=>roles.includes(member.role)||member.role==="admin";
- const canAccessPage=(id:Page)=>({
-  dashboard:true,orders:can(["manager","sales","delivery_manager","delivery_staff","accountant","viewer"]),
-  pos:can(["manager","sales"]),customers:can(["manager","sales","delivery_manager","accountant","viewer"]),
-  leads:can(["manager","sales","viewer"]),delivery:can(["manager","delivery_manager","delivery_staff"]),
-  inventory:can(["inventory_manager","manager","delivery_manager","delivery_staff","accountant","viewer"]),
-  accounts:can(["accountant","manager","delivery_manager","delivery_staff"]),
-  coupons:can(["manager"]),automation:can(["manager"]),team:can(["manager"]),settings:can(["manager"])
- } as Record<Page,boolean>)[id];
- useEffect(()=>{if(member&&!canAccessPage(page)){setPage("dashboard")}},[member,page]);
- const visibleNav=nav.filter(n=>canAccessPage(n.id));
+ const canAccessPage=(id:Page)=>pageAllowed(member.role,id);\n const visibleNav=nav.filter(n=>canAccessPage(n.id));
  const pageTitle=nav.find(x=>x.id===page)?.label||"Overview";
  return <div className="shell">
   <aside className={mobileNavOpen?"sidebar mobile-open":"sidebar"}>
