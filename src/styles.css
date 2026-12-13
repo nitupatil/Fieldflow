@@ -628,3 +628,20 @@ input:focus,select:focus,textarea:focus{outline:2px solid #087f9528;border-color
 .side-brand{gap:8px}.filter-chips button{display:inline-flex;align-items:center;gap:7px}.filter-count{min-width:19px;height:19px;display:inline-grid;place-items:center;border-radius:20px;background:#eef0f6;color:#59677e;font-size:10px;padding:0 5px}.filter-chips button.selected .filter-count{background:#fff;color:#5745c5}
 .accounts-erp{color:#202b40}.accounts-erp .panel{border:1px solid #dce2ec;border-radius:10px;box-shadow:0 3px 12px rgba(28,43,68,.045)}.accounts-erp .data-table{border-collapse:separate;border-spacing:0}.accounts-erp .data-table thead th{background:#f2f4f8;color:#526078;border-top:1px solid #dfe4ec;border-bottom:1px solid #dfe4ec;font-size:10px}.accounts-erp .data-table td{border-bottom:1px solid #e8ecf2;font-size:12px;color:#344158}.accounts-erp .data-table tbody tr:hover{background:#f7f8fc}.accounts-erp .accounts-tabs{border-bottom:1px solid #dce2ec;gap:4px}.accounts-erp .accounts-tabs button{border:1px solid transparent;border-radius:7px 7px 0 0}.accounts-erp .accounts-tabs button.active{background:#fff;border-color:#dce2ec;border-bottom-color:#fff;color:#5b49c7}.accounts-erp .statement-meta,.accounts-erp .statement-closing{border-color:#dce2ec}.accounts-erp .statement-table tfoot th{background:#f2f4f8;border-top:2px solid #cbd3df}.accounts-erp .accounts-metric{border:1px solid #dce2ec;border-radius:10px;box-shadow:0 3px 12px rgba(28,43,68,.045)}
 @media(max-width:650px){.aquanic-brand-logo{width:125px;height:44px}.side-brand .brand-caption{display:none}}
+
+/* Delivery staff incentive dashboard */
+.delivery-earnings-panel{border:1px solid #dce8e8!important;background:linear-gradient(135deg,#fbffff,#f7fbff)}
+.delivery-earnings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+.delivery-earning-highlight,.delivery-earning-balance{display:grid;gap:7px;padding:17px;border-radius:13px;background:#eef8f5;border:1px solid #dcefe8;min-width:0}
+.delivery-earning-balance{background:#f2f5ff;border-color:#e1e7fb}
+.delivery-earning-highlight small,.delivery-earning-balance small{font-size:9px;font-weight:900;letter-spacing:.8px;color:#71858a}
+.delivery-earning-highlight strong{font-size:28px;line-height:1.15;color:#087b59;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.delivery-earning-balance strong{font-size:25px;line-height:1.15;color:#344b9a;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.delivery-earning-highlight span,.delivery-earning-balance span{font-size:10px;color:#73858b}
+.delivery-earnings-meta{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 2px 2px;color:#788a91;font-size:10px}
+.delivery-earnings-meta b{color:#344b56}
+.delivery-incentive-list{display:grid;gap:8px;margin-top:13px;padding-top:12px;border-top:1px solid #e6eeee}
+.delivery-incentive-list>b{font-size:10px;color:#4b6069}
+.delivery-incentive-list>div{display:flex;justify-content:space-between;gap:10px;font-size:10px;color:#74868d}
+.delivery-incentive-list strong{color:#087b59;white-space:nowrap}
+@media(max-width:600px){.delivery-earnings-grid{grid-template-columns:1fr}.delivery-earning-highlight strong{font-size:26px}.delivery-earning-balance strong{font-size:23px}.delivery-earnings-meta{display:grid;gap:6px}}
