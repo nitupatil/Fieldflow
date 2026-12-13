@@ -2,7 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.95.3";
 const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json"};
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:cors});
 const secret=(name:string,key="default")=>{const raw=Deno.env.get(name)||"";try{return JSON.parse(raw)[key]||raw}catch{return raw}};
-const roles=["admin","manager","sales","delivery_manager","delivery_staff","inventory_manager","accountant","viewer"];
+const roles=["admin","manager","sales","delivery_manager","delivery_staff","partner","inventory_manager","accountant","viewer"];
 const roleAllows=(role:string,allowed:string[])=>role==="admin"||allowed.includes(role);
 async function postPayment(db:any,payment:any,actorId:string){
  const staffCollection=["order_payment","jar_deposit"].includes(payment.purpose)&&payment.payment_mode==="cash"&&payment.collected_by;
@@ -77,7 +77,7 @@ Deno.serve(async(req:Request)=>{
    let pendingQ=db.from("aquanic_orders").select("id",{count:"exact",head:true}).in("status",["received","confirmed","preparing"]);
    let deliveryQ=db.from("aquanic_orders").select("id",{count:"exact",head:true}).eq("status","out_for_delivery");
    let paymentQ=db.from("fieldflow_payments").select("amount,collected_by,posted_at").eq("status","posted").eq("direction","in").gte("posted_at",dayStart);
-   if(role==="delivery_staff"){ordersQ=ordersQ.eq("assigned_to",actor.id);pendingQ=pendingQ.eq("assigned_to",actor.id);deliveryQ=deliveryQ.eq("assigned_to",actor.id);paymentQ=paymentQ.eq("collected_by",actor.id);}
+   if(role==="delivery_staff"||role==="partner"){ordersQ=ordersQ.eq("assigned_to",actor.id);pendingQ=pendingQ.eq("assigned_to",actor.id);deliveryQ=deliveryQ.eq("assigned_to",actor.id);paymentQ=paymentQ.eq("collected_by",actor.id);}
    const canSeeAccounts=["admin","manager","accountant","viewer"].includes(role);
    const [orders,customers,products,pending,deliveries,inventory,accounts,payments]=await Promise.all([
     ordersQ,db.from("aquanic_customers").select("id",{count:"exact",head:true}),
@@ -149,20 +149,20 @@ Deno.serve(async(req:Request)=>{
   if(action==="list-orders"){
    if(deny(["manager","sales","delivery_manager","delivery_staff","viewer"]))return json({error:"Not authorised"},403);
    let q=db.from("aquanic_orders").select("id,order_number,status,source,subtotal,delivery_fee,total_amount,jar_deposit_amount,payment_method,delivery_date,delivery_time_preference,delivery_location_url,customer_note,customer_phone_snapshot,created_at,assigned_to,assigned_at,confirmed_at,customer:aquanic_customers!aquanic_orders_customer_id_fkey(id,whatsapp_number,full_name),address:aquanic_addresses!aquanic_orders_address_id_fkey(id,flat_number,floor_number,building_name,street_address,area,landmark,city,postal_code,latitude,longitude,lift_available,distance_km,delivery_instructions),items:aquanic_order_items(id,product_id,product_name_snapshot,size_ltr_snapshot,quantity,unit_price,line_total)").order("created_at",{ascending:false}).limit(200);
-   if(role==="delivery_staff")q=q.eq("assigned_to",actor.id).in("status",["confirmed","preparing"]);
+   if(role==="delivery_staff"||role==="partner")q=q.eq("assigned_to",actor.id);
    const {data,error}=await q;if(error)throw error;
    return json({orders:data||[],role});
   }
 
   if(action==="complete-delivery"){
-   if(deny(["manager","delivery_manager","delivery_staff"]))return json({error:"Not authorised"},403);
+   if(deny(["manager","delivery_manager","delivery_staff","partner"]))return json({error:"Not authorised"},403);
    const orderId=String(body.order_id||"");
    if(!orderId)return json({error:"Order is required"},400);
    const {data:order,error:orderError}=await db.from("aquanic_orders").select("id,order_number,status,assigned_to,customer_id,total_amount,items:aquanic_order_items(product_id,quantity)").eq("id",orderId).maybeSingle();
    if(orderError)throw orderError;if(!order)return json({error:"Order not found"},404);
-   if(role==="delivery_staff"&&order.assigned_to!==actor.id)return json({error:"This order is not assigned to your account"},403);
+   if((role==="delivery_staff"||role==="partner")&&order.assigned_to!==actor.id)return json({error:"This order is not assigned to your account"},403);
    if(!["confirmed","preparing","out_for_delivery","delivered"].includes(order.status))return json({error:"Order is not ready for delivery completion"},409);
-   if(role==="delivery_staff"&&order.status!=="out_for_delivery")return json({error:"Start the assigned delivery before completing it"},409);
+   if((role==="delivery_staff"||role==="partner")&&order.status!=="out_for_delivery")return json({error:"Start the assigned delivery before completing it"},409);
    if(!order.customer_id||!order.items?.length)return json({error:"Order is missing customer or item details"},409);
    const holderType=order.assigned_to?"staff":"depot",holderId=order.assigned_to||null;
    const productIds=order.items.map((i:any)=>i.product_id).filter(Boolean);
@@ -227,10 +227,10 @@ Deno.serve(async(req:Request)=>{
   if(action==="update-order"){
    const id=String(body.order_id||""),status=String(body.status||"");
    if(!id||!["received","confirmed","preparing","out_for_delivery","cancelled"].includes(status))return json({error:"Invalid order update. Use the delivery completion workflow to mark an order delivered."},400);
-   if(role==="delivery_staff"&&status!=="out_for_delivery")return json({error:"Delivery staff can only start an assigned delivery; use Complete Delivery to close it"},403);
+   if((role==="delivery_staff"||role==="partner")&&status!=="out_for_delivery")return json({error:"Delivery staff can only start an assigned delivery; use Complete Delivery to close it"},403);
    if(deny(["manager","delivery_manager","delivery_staff"]))return json({error:"Not authorised"},403);
    let q=db.from("aquanic_orders").update({status,updated_at:new Date().toISOString(),...(status==="confirmed"?{confirmed_at:new Date().toISOString()}:{}),...(body.delivery_note?{delivery_note:String(body.delivery_note).slice(0,1000)}:{})}).eq("id",id);
-   if(role==="delivery_staff")q=q.eq("assigned_to",actor.id);
+   if(role==="delivery_staff"||role==="partner")q=q.eq("assigned_to",actor.id);
    const {data,error}=await q.select("id,order_number,status,assigned_to").maybeSingle();
    if(error)throw error;if(!data)return json({error:"Order not found or not assigned to your account"},404);
    return json({ok:true,order:data});
@@ -240,8 +240,8 @@ Deno.serve(async(req:Request)=>{
    if(deny(["manager","delivery_manager"]))return json({error:"Only managers can assign deliveries"},403);
    const orderId=String(body.order_id||""),userId=String(body.user_id||"");
    if(!orderId||!userId)return json({error:"Order and delivery staff are required"},400);
-   const {data:target,error:targetError}=await db.from("fieldflow_members").select("user_id,full_name").eq("user_id",userId).eq("role","delivery_staff").eq("active",true).maybeSingle();
-   if(targetError)throw targetError;if(!target)return json({error:"Choose an active delivery staff account"},400);
+   const {data:target,error:targetError}=await db.from("fieldflow_members").select("user_id,full_name,role").eq("user_id",userId).in("role",["delivery_staff","partner"]).eq("active",true).maybeSingle();
+   if(targetError)throw targetError;if(!target)return json({error:"Choose an active delivery staff or partner account"},400);
    const {data,error}=await db.from("aquanic_orders").update({assigned_to:userId,assigned_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",orderId).select("id,order_number,assigned_to,assigned_at").maybeSingle();
    if(error)throw error;if(!data)return json({error:"Order not found"},404);
    return json({ok:true,order:data,delivery_staff:target});
@@ -249,7 +249,7 @@ Deno.serve(async(req:Request)=>{
 
   if(action==="list-delivery-team"){
    if(deny(["manager","delivery_manager"]))return json({error:"Not authorised"},403);
-   const {data,error}=await db.from("fieldflow_members").select("user_id,full_name,phone").eq("role","delivery_staff").eq("active",true).order("full_name");
+   const {data,error}=await db.from("fieldflow_members").select("user_id,full_name,phone,role").in("role",["delivery_staff","partner"]).eq("active",true).order("full_name");
    if(error)throw error;return json({users:data||[]});
   }
 
@@ -432,11 +432,25 @@ Deno.serve(async(req:Request)=>{
    if(error)throw error;if(!data)return json({error:"Event not found or not retryable"},404);return json({ok:true,event:data});
   }
 
-  if(action==="list-team"){
+
+  if(action==="partner-summary"){
+   if(role!=="partner"&&role!=="admin"&&role!=="accountant")return json({error:"Not authorised"},403);
+   const partnerId=role==="partner"?actor.id:String(body.user_id||actor.id);
+   const {data:share,error:shareError}=await db.from("fieldflow_partner_shares").select("share_percent").eq("user_id",partnerId).maybeSingle();
+   if(shareError)throw shareError;
+   const {data:monthly,error:monthlyError}=await db.from("fieldflow_monthly_profit_summary").select("*").order("month_start",{ascending:false}).limit(12);
+   if(monthlyError)throw monthlyError;
+   const {data:settlements,error:settlementError}=await db.from("fieldflow_partner_settlements").select("*").eq("partner_user_id",partnerId).order("settlement_date",{ascending:false}).limit(100);
+   if(settlementError)throw settlementError;
+   const percent=Number(share?.share_percent||0);
+   const rows=(monthly||[]).map((m:any)=>({...m,share_percent:percent,estimated_share:Math.max(0,Number(m.net_profit||0))*percent/100}));
+   return json({share_percent:percent,monthly:rows,settlements:settlements||[]});
+  }
+\n  if(action==="list-team"){
    if(deny(["manager"]))return json({error:"Not authorised"},403);
    const {data,error}=await db.from("fieldflow_members").select("user_id,full_name,phone,role,active,created_at").order("created_at");
    if(error)throw error;
-   const team=await Promise.all((data||[]).map(async m=>{const {data:u}=await db.auth.admin.getUserById(m.user_id);return {...m,email:u?.user?.email||""}}));
+   const team=await Promise.all((data||[]).map(async m=>{const [{data:u},{data:share}]=await Promise.all([db.auth.admin.getUserById(m.user_id),db.from("fieldflow_partner_shares").select("share_percent").eq("user_id",m.user_id).maybeSingle()]);return {...m,email:u?.user?.email||"",share_percent:Number(share?.share_percent||0)}}));
    return json({members:team});
   }
 
