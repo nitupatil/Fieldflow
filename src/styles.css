@@ -39,3 +39,14 @@
 .lead-form{grid-template-columns:repeat(3,minmax(0,1fr))}.lead-form .wide-field{grid-column:1/-1}.lead-form input{border:1px solid #dfe4ed;border-radius:8px;padding:9px}.lead-check{display:flex!important;align-items:center;gap:8px}.lead-check input{width:auto}.lead-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.lead-card{padding:15px}.lead-card-head{display:flex;justify-content:space-between;align-items:center;gap:10px}.lead-card-head>div{display:grid;gap:3px}.lead-card-head b{font-size:12px}.lead-card-head small{font-size:10px;color:#8490a3}.lead-card-head select{border:1px solid #dfe4ed;border-radius:8px;padding:7px;background:white;font-size:10px;text-transform:capitalize}.lead-stats{display:flex;gap:10px;margin-top:13px}.lead-stats span{background:#f5f6fa;border-radius:8px;padding:8px;font-size:10px;color:#718096}.lead-stats b{font-size:13px;color:#25324a}.lead-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.lead-meta span{font-size:9px;color:#7e8ba0;background:#fafbfc;border:1px solid #eff1f5;border-radius:30px;padding:5px 8px}.lead-card p{font-size:10px;color:#8792a5;margin:10px 0 0}
 @media(max-width:850px){.lead-grid{grid-template-columns:1fr}.lead-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.lead-form{grid-template-columns:1fr}.lead-form .wide-field{grid-column:auto}}
+
+/* Fieldflow v2 compact operations navigation and purchase entry */
+.nav-item.more-toggle{color:#d4cfff;background:#1d2b45;margin-top:7px}
+.nav-item.more-toggle:hover{background:#29395a;color:#fff}
+.purchase-form{grid-template-columns:repeat(3,minmax(0,1fr))}
+.purchase-form .wide-field{grid-column:1/-1}
+.purchase-total{display:flex;align-items:center;justify-content:space-between;background:#f5f3ff;border:1px solid #e6e1ff;border-radius:10px;padding:11px 13px;color:#6c61a8;font-size:11px;font-weight:700}
+.purchase-total strong{font:800 19px Manrope;color:#33266f}
+@media(max-width:1000px){.purchase-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.purchase-form{grid-template-columns:1fr}.purchase-form .wide-field{grid-column:auto}}
+@media(max-width:700px){.nav-item.more-toggle{display:flex;font-size:0;justify-content:center;padding:12px 4px}.nav-item.more-toggle .nav-icon{font-size:18px}.nav-item.more-toggle:hover{background:#1b2942}}
