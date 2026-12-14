@@ -459,12 +459,41 @@ Deno.serve(async(req:Request)=>{
 
   if(action==="verify-inventory-movement"){
    if(deny(["manager","inventory_manager"]))return json({error:"Not authorised"},403);
-   const id=String(body.movement_id||"");
-   const {data:movement,error}=await db.from("fieldflow_inventory_movements").select("id,status,proposed_entries").eq("id",id).maybeSingle();
-   if(error)throw error;if(!movement||movement.status!=="pending")return json({error:"Pending movement not found"},404);
+   const id=String(body.movement_id||"").trim();
+   if(!id)return json({error:"Select a movement to verify, then try again."},400);
+   const {data:movement,error}=await db.from("fieldflow_inventory_movements").select("id,reference,status,proposed_entries").eq("id",id).maybeSingle();
+   if(error)throw error;
+   if(!movement)return json({error:"This movement no longer exists. Refresh the register and select it again."},404);
+   if(movement.status==="posted")return json({ok:true,already_posted:true,movement:{id,reference:movement.reference,status:"posted"}});
+   if(movement.status!=="pending")return json({error:"Only pending movements can be verified. Refresh the register to see its current status."},409);
+   if(!Array.isArray(movement.proposed_entries)||movement.proposed_entries.length===0)return json({error:"This movement has no stock entries. It cannot be posted; contact the administrator."},422);
+
+   // Check every source location before posting so a missing/insufficient balance is explained clearly.
+   const grouped=new Map<string,{item_id:string;condition:string;location_type:string;location_id:string|null;delta:number}>();
+   for(const entry of movement.proposed_entries){
+    const itemId=String(entry?.item_id||""),condition=String(entry?.condition||""),locationType=String(entry?.location_type||""),locationId=entry?.location_id?String(entry.location_id):null,delta=Number(entry?.quantity_delta);
+    if(!itemId||!["empty","filled","damaged","unclassified"].includes(condition)||!["depot","customer","staff","refill"].includes(locationType)||!Number.isInteger(delta)||delta===0)return json({error:"This movement contains an invalid stock line. Refresh the register and contact the administrator."},422);
+    const key=[itemId,condition,locationType,locationId||"depot"].join("|");
+    const current=grouped.get(key)||{item_id:itemId,condition,location_type:locationType,location_id:locationId,delta:0};
+    current.delta+=delta;grouped.set(key,current);
+   }
+   for(const line of grouped.values()){
+    if(line.delta>=0)continue;
+    let balanceQuery=db.from("fieldflow_inventory_balances").select("quantity_on_hand").eq("item_id",line.item_id).eq("condition",line.condition).eq("location_type",line.location_type);
+    balanceQuery=line.location_id?balanceQuery.eq("location_id",line.location_id):balanceQuery.is("location_id",null);
+    const {data:balance,error:balanceError}=await balanceQuery.maybeSingle();
+    if(balanceError)throw balanceError;
+    const available=Number(balance?.quantity_on_hand||0),required=Math.abs(line.delta);
+    if(available<required){
+     const {data:item}=await db.from("fieldflow_inventory_items").select("name").eq("id",line.item_id).maybeSingle();
+     const place=line.location_type==="depot"?"the depot":line.location_type==="staff"?"the delivery staff stock":line.location_type==="customer"?"the customer stock":"the refill area";
+     return json({error:"Cannot verify "+movement.reference+". "+(item?.name||"Item")+" has only "+available+" "+line.condition+" units at "+place+", but this movement needs "+required+". Record the actual opening stock or verify the incoming stock transfer first, then retry."},409);
+    }
+   }
    const {data,error:postError}=await db.rpc("post_fieldflow_inventory_entries",{p_movement_id:id,p_entries:movement.proposed_entries});
    if(postError)throw postError;
-   await db.from("fieldflow_inventory_movements").update({verified_by:actor.id}).eq("id",id);
+   const {error:verifyError}=await db.from("fieldflow_inventory_movements").update({verified_by:actor.id}).eq("id",id);
+   if(verifyError)throw verifyError;
    return json({ok:true,movement:data});
   }
 
