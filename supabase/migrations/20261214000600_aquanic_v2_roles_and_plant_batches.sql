@@ -65,3 +65,24 @@ end;
 $$;
 revoke all on function public.log_fieldflow_plant_batch(uuid,integer,date,boolean,boolean,boolean,uuid) from public,anon,authenticated;
 grant execute on function public.log_fieldflow_plant_batch(uuid,integer,date,boolean,boolean,boolean,uuid) to service_role;
+
+create table if not exists public.fieldflow_staff_settlements (
+ id uuid primary key default gen_random_uuid(),
+ settlement_ref text not null unique,
+ staff_user_id uuid not null references public.fieldflow_members(user_id) on delete restrict,
+ cash_expected numeric(12,2) not null default 0 check(cash_expected>=0),
+ cash_received numeric(12,2) not null default 0 check(cash_received>=0),
+ filled_returned integer not null default 0 check(filled_returned>=0),
+ empty_returned integer not null default 0 check(empty_returned>=0),
+ wallet_due_before numeric(12,2) not null default 0 check(wallet_due_before>=0),
+ wallet_paid numeric(12,2) not null default 0 check(wallet_paid>=0),
+ note text,
+ status text not null default 'processing' check(status in('processing','settled','failed')),
+ settled_by uuid not null references auth.users(id),
+ created_at timestamptz not null default now(),
+ settled_at timestamptz
+);
+create index if not exists fieldflow_staff_settlements_staff_date_idx on public.fieldflow_staff_settlements(staff_user_id,created_at desc);
+alter table public.fieldflow_staff_settlements enable row level security;
+revoke all on public.fieldflow_staff_settlements from anon,authenticated;
+grant all on public.fieldflow_staff_settlements to service_role;
