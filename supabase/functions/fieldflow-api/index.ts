@@ -112,6 +112,44 @@ Deno.serve(async(req:Request)=>{
    if(area.error)throw area.error;if(products.error)throw products.error;if(incentive.error)throw incentive.error;
    return json({service_area:area.data,products:products.data||[],delivery_incentive:incentive.data||{amount_per_floor:5,effective_from:null}});
   }
+  if(action==="get-backup-recipients"){
+   if(role!=="admin")return json({error:"Only an administrator can manage backup recipients"},403);
+   const {data,error}=await db.from("fieldflow_backup_recipients").select("id,email,active,created_at").order("created_at");
+   if(error)throw error;return json({recipients:data||[]});
+  }
+  if(action==="add-backup-recipient"){
+   if(role!=="admin")return json({error:"Only an administrator can manage backup recipients"},403);
+   const email=String(body.email||"").trim().toLowerCase();
+   if(email.length>254||!/^[a-z0-9.!#$%&'*+\\/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i.test(email))return json({error:"Enter a valid email address."},400);
+   const {data:existing,error:lookupError}=await db.from("fieldflow_backup_recipients").select("id,active").eq("email",email).maybeSingle();
+   if(lookupError)throw lookupError;
+   if(existing?.active)return json({error:"This email address is already on the recipient list."},409);
+   if(existing){
+    const {error}=await db.from("fieldflow_backup_recipients").update({active:true,updated_at:new Date().toISOString()}).eq("id",existing.id);
+    if(error)throw error;
+   }else{
+    const {error}=await db.from("fieldflow_backup_recipients").insert({email,created_by:actor.id});
+    if(error)throw error;
+   }
+   const {data,error}=await db.from("fieldflow_backup_recipients").select("id,email,active,created_at").order("created_at");
+   if(error)throw error;return json({recipients:data||[]});
+  }
+  if(action==="set-backup-recipient-status"){
+   if(role!=="admin")return json({error:"Only an administrator can manage backup recipients"},403);
+   const id=String(body.recipient_id||"");if(!id||typeof body.active!=="boolean")return json({error:"Choose a recipient and a valid status."},400);
+   const {data,error}=await db.from("fieldflow_backup_recipients").update({active:body.active,updated_at:new Date().toISOString()}).eq("id",id).select("id").maybeSingle();
+   if(error)throw error;if(!data)return json({error:"Recipient not found."},404);
+   const {data:recipients,error:listError}=await db.from("fieldflow_backup_recipients").select("id,email,active,created_at").order("created_at");
+   if(listError)throw listError;return json({recipients:recipients||[]});
+  }
+  if(action==="remove-backup-recipient"){
+   if(role!=="admin")return json({error:"Only an administrator can manage backup recipients"},403);
+   const id=String(body.recipient_id||"");if(!id)return json({error:"Select a recipient to remove."},400);
+   const {data,error}=await db.from("fieldflow_backup_recipients").delete().eq("id",id).select("id").maybeSingle();
+   if(error)throw error;if(!data)return json({error:"Recipient not found."},404);
+   const {data:recipients,error:listError}=await db.from("fieldflow_backup_recipients").select("id,email,active,created_at").order("created_at");
+   if(listError)throw listError;return json({recipients:recipients||[]});
+  }
   if(action==="update-delivery-incentive"){
    if(role!=="admin")return json({error:"Only an administrator can change delivery incentives"},403);
    const rate=Number(body.amount_per_floor);
