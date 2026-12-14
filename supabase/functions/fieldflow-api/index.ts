@@ -2,7 +2,8 @@ import { createClient } from "npm:@supabase/supabase-js@2.95.3";
 const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json"};
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:cors});
 const secret=(name:string,key="default")=>{const raw=Deno.env.get(name)||"";try{return JSON.parse(raw)[key]||raw}catch{return raw}};
-const legacyRoles=["admin","manager","sales","delivery_manager","delivery_staff","partner","inventory_manager","accountant","viewer"];\nconst roles=["admin","delivery_staff"];
+const legacyRoles=["admin","manager","sales","delivery_manager","delivery_staff","partner","inventory_manager","accountant","viewer"];
+const roles=["admin","delivery_staff"];
 const roleAllows=(role:string,allowed:string[])=>role==="admin"||allowed.includes(role);
 async function postPayment(db:any,payment:any,actorId:string){
  const staffCollection=["order_payment","jar_deposit"].includes(payment.purpose)&&payment.payment_mode==="cash"&&payment.collected_by;
@@ -663,12 +664,6 @@ Deno.serve(async(req:Request)=>{
    if(typeof body.active==="boolean")updates.active=body.active;
    if(body.role!==undefined){const nextRole=String(body.role);if(!roles.includes(nextRole))return json({error:"Choose Admin or Delivery Boy"},400);updates.role=nextRole;}
    if(body.full_name!==undefined)updates.full_name=String(body.full_name).trim();
-   if(body.share_percent!==undefined){
-    const percent=Number(body.share_percent);
-    return json({error:"Partner-share settings are no longer part of the two-role Fieldflow model."},400);
-    const {error:shareError}=await db.rpc("set_fieldflow_partner_share",{p_user_id:id,p_share_percent:percent});
-    if(shareError)throw shareError;
-   }
    if(!Object.keys(updates).length&&!Object.prototype.hasOwnProperty.call(body,"share_percent"))return json({error:"No changes provided"},400);
    const removingAdmin=target.role==="admin"&&(updates.active===false||(typeof updates.role==="string"&&updates.role!=="admin"));
    if(removingAdmin){
