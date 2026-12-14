@@ -612,7 +612,7 @@ Deno.serve(async(req:Request)=>{
    const isMapHost=(host:string)=>mapHosts.some(domain=>host===domain||host.endsWith("."+domain));
    if(input.protocol!=="https:"||!input.hostname||input.username||input.password||!isMapHost(input.hostname))return json({error:"Use a secure Google Maps, Apple Maps, OpenStreetMap, Bing Maps, Waze, Yandex Maps or HERE Maps link"},400);
    const extract=(value:string)=>{
-    const patterns=[/@(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/,/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/,/[?&](?:q|query|ll|destination|center|mlat)=(-?\d{1,2}\.\d+)(?:%2C|,|%252C|%3B|;|%20|\+|\/)+(-?\d{1,3}\.\d+)/i,/[?&](?:lat|latitude)=(-?\d{1,2}\.\d+)[^#&]*(?:lon|lng|longitude)=(-?\d{1,3}\.\d+)/i,/#map=\d+(?:\.\d+)?\/(-?\d{1,2}\.\d+)\/(-?\d{1,3}\.\d+)/i];
+    const patterns=[/@(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/,/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/,/[?&](?:q|query|ll|destination|center|mlat)=(-?\d{1,2}\.\d+)(?:%2C|,|%252C|%3B|;|%20|\+|\/)+(-?\d{1,3}\.\d+)/i,/[?&](?:lat|latitude)=(-?\d{1,2}\.\d+)[^#&]*(?:lon|lng|longitude)=(-?\d{1,3}\.\d+)/i,/[?&]cp=(-?\d{1,2}\.\d+)~(-?\d{1,3}\.\d+)/i,/#map=\d+(?:\.\d+)?\/(-?\d{1,2}\.\d+)\/(-?\d{1,3}\.\d+)/i];
     for(const pattern of patterns){const match=value.match(pattern);if(match){const latitude=Number(match[1]),longitude=Number(match[2]);if(Number.isFinite(latitude)&&Number.isFinite(longitude)&&latitude>=-90&&latitude<=90&&longitude>=-180&&longitude<=180)return {latitude,longitude}}}
     return null;
    };
