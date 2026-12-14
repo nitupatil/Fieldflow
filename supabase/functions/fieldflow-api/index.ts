@@ -627,7 +627,6 @@ Deno.serve(async(req:Request)=>{
    if(!coordinates)return json({error:"Could not extract coordinates from this map link. Use a full location share link or enter latitude and longitude manually."},400);
    return json({...coordinates,resolved_url:resolved});
   }
-
   return json({error:"Unknown Fieldflow action"},400);
  }catch(error){
   console.error("fieldflow-api:",error);
