@@ -607,19 +607,25 @@ Deno.serve(async(req:Request)=>{
    if(deny(["manager","sales"]))return json({error:"Not authorised"},403);
    const raw=String(body.url||"").trim();
    let input:URL;
-   try{input=new URL(raw)}catch{return json({error:"Enter a valid Google Maps link"},400)}
-   const allowed=["maps.app.goo.gl","goo.gl","google.com","www.google.com","maps.google.com"];
-   if(input.protocol!=="https:"||!allowed.some(host=>input.hostname===host||input.hostname.endsWith("."+host)))return json({error:"Only secure Google Maps links are supported"},400);
+   try{input=new URL(raw)}catch{return json({error:"Enter a valid secure map link"},400)}
+   const mapHosts=["google.com","maps.google.com","maps.app.goo.gl","goo.gl","apple.com","maps.apple.com","openstreetmap.org","www.openstreetmap.org","osm.org","bing.com","maps.bing.com","waze.com","www.waze.com","yandex.com","maps.yandex.com","here.com","wego.here.com"];
+   const isMapHost=(host:string)=>mapHosts.some(domain=>host===domain||host.endsWith("."+domain));
+   if(input.protocol!=="https:"||!input.hostname||input.username||input.password||!isMapHost(input.hostname))return json({error:"Use a secure Google Maps, Apple Maps, OpenStreetMap, Bing Maps, Waze, Yandex Maps or HERE Maps link"},400);
+   const extract=(value:string)=>{
+    const patterns=[/@(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/,/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/,/[?&](?:q|query|ll|destination|center|mlat)=(-?\d{1,2}\.\d+)(?:%2C|,|%252C|%3B|;|%20|\+|\/)+(-?\d{1,3}\.\d+)/i,/[?&](?:lat|latitude)=(-?\d{1,2}\.\d+)[^#&]*(?:lon|lng|longitude)=(-?\d{1,3}\.\d+)/i,/#map=\d+(?:\.\d+)?\/(-?\d{1,2}\.\d+)\/(-?\d{1,3}\.\d+)/i];
+    for(const pattern of patterns){const match=value.match(pattern);if(match){const latitude=Number(match[1]),longitude=Number(match[2]);if(Number.isFinite(latitude)&&Number.isFinite(longitude)&&latitude>=-90&&latitude<=90&&longitude>=-180&&longitude<=180)return {latitude,longitude}}}
+    return null;
+   };
    let resolved=input.toString();
-   try{const response=await fetch(resolved,{redirect:"follow",headers:{"User-Agent":"Mozilla/5.0 Fieldflow location resolver"}});resolved=response.url||resolved;}catch{return json({error:"Could not open this Google Maps link. Paste a full Google Maps link containing coordinates."},400)}
-   let finalUrl:URL;try{finalUrl=new URL(resolved)}catch{return json({error:"Google Maps returned an invalid location link"},400)}
-   if(!["google.com","www.google.com","maps.google.com","maps.app.goo.gl","goo.gl"].some(host=>finalUrl.hostname===host||finalUrl.hostname.endsWith("."+host)))return json({error:"The link did not resolve to Google Maps"},400);
-   const textValue=resolved+" "+finalUrl.hash;
-   const patterns=[/@(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/,/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/,/[?&](?:q|query|ll|destination)=(-?\d{1,2}\.\d+)[,%2C+ ]+(-?\d{1,3}\.\d+)/i];
-   let latitude:number|null=null,longitude:number|null=null;
-   for(const pattern of patterns){const match=textValue.match(pattern);if(match){latitude=Number(match[1]);longitude=Number(match[2]);break}}
-   if(latitude===null||longitude===null||latitude<-90||latitude>90||longitude<-180||longitude>180)return json({error:"Could not extract coordinates. Open Google Maps, choose Share, and copy the full location link."},400);
-   return json({latitude,longitude,resolved_url:resolved});
+   let coordinates=extract(raw);
+   if(!coordinates){
+    try{const response=await fetch(resolved,{redirect:"follow",headers:{"User-Agent":"Mozilla/5.0 Fieldflow map resolver"}});resolved=response.url||resolved;}catch{return json({error:"Could not open this map link. Paste a full share link or enter the location coordinates."},400)}
+    let finalUrl:URL;try{finalUrl=new URL(resolved)}catch{return json({error:"The map provider returned an invalid link"},400)}
+    if(finalUrl.protocol!=="https:"||!isMapHost(finalUrl.hostname))return json({error:"The link did not resolve to a supported secure map provider"},400);
+    coordinates=extract(resolved+" "+finalUrl.hash);
+   }
+   if(!coordinates)return json({error:"Could not extract coordinates from this map link. Use a full location share link or enter latitude and longitude manually."},400);
+   return json({...coordinates,resolved_url:resolved});
   }
 
   return json({error:"Unknown Fieldflow action"},400);
