@@ -152,8 +152,8 @@ Deno.serve(async(req:Request)=>{
    if(cashReceived>cashExpected+0.01)return json({error:"Cash received cannot exceed the current cash-in-hand balance of ₹"+cashExpected.toFixed(2)},400);
    if(walletPaid>walletDue+0.01)return json({error:"Wallet payout cannot exceed the available incentive balance of ₹"+walletDue.toFixed(2)},400);
    const stockRows=balancesResult.data||[];
-   const availableFilled=stockRows.filter((x:any)=>x.condition==="filled").reduce((n:number,x:any)=>n+Number(x.quantity_on_hand||0),0);
-   const availableEmpty=stockRows.filter((x:any)=>x.condition==="empty").reduce((n:number,x:any)=>n+Number(x.quantity_on_hand||0),0);
+   const availableFilled=stockRows.filter((x:any)=>x.item_id===itemId&&x.condition==="filled").reduce((n:number,x:any)=>n+Number(x.quantity_on_hand||0),0);
+   const availableEmpty=stockRows.filter((x:any)=>x.item_id===itemId&&x.condition==="empty").reduce((n:number,x:any)=>n+Number(x.quantity_on_hand||0),0);
    if(filledReturned>availableFilled||emptyReturned>availableEmpty)return json({error:"Returned jar quantity exceeds this delivery boy's current stock."},400);
    if((filledReturned>0||emptyReturned>0)&&!itemId)return json({error:"Choose the returnable jar inventory item for the stock return."},400);
    if(filledReturned>0||emptyReturned>0){
