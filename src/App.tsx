@@ -12,8 +12,9 @@ import POSPage from "./pages/POSPage";
 import SettingsPage from "./pages/SettingsPage";
 import DeliveryProfilePanel from "./components/DeliveryProfilePanel";
 import PlantOperationsPage from "./pages/PlantOperationsPage";
+import SettlementPage from "./pages/SettlementPage";
 
-type Page = "dashboard"|"pos"|"orders"|"customers"|"inventory"|"delivery"|"accounts"|"team"|"settings";
+type Page = "dashboard"|"pos"|"orders"|"customers"|"inventory"|"delivery"|"accounts"|"settlements"|"team"|"settings";
 type Member = { role: FieldflowRole; active: boolean; full_name?: string; must_change_password?: boolean };
 type AuthMode = "login"|"first-admin";
 
@@ -24,7 +25,8 @@ const nav: {id:Page;label:string;icon:string;group:string}[] = [
  {id:"customers",label:"Customers & Udhaar",icon:"♙",group:"WORKSPACE"},
  {id:"inventory",label:"Plant & Jars",icon:"◉",group:"OPERATIONS"},
  {id:"delivery",label:"Delivery Control",icon:"⇢",group:"OPERATIONS"},
- {id:"accounts",label:"Accounts & Settlement",icon:"₹",group:"FINANCE"},
+ {id:"settlements",label:"EOD Settlement",icon:"⇄",group:"FINANCE"},
+ {id:"accounts",label:"Accounts & Ledgers",icon:"₹",group:"FINANCE"},
  {id:"team",label:"Delivery Team",icon:"♧",group:"ADMIN"},
  {id:"settings",label:"Business Settings",icon:"⚙",group:"ADMIN"}
 ];
@@ -36,7 +38,7 @@ function pageAllowed(role:FieldflowRole,id:Page){
 export default function App(){
  const [session,setSession]=useState<Session|null>(null);
  const [member,setMember]=useState<Member|null>(null);
- const [page,setPageState]=useState<Page>(()=>{const requested=new URLSearchParams(window.location.search).get("page") as Page|null;const allowed:Page[]=["dashboard","pos","orders","customers","delivery","inventory","accounts","team","settings"];return requested&&allowed.includes(requested)?requested:"dashboard"});
+ const [page,setPageState]=useState<Page>(()=>{const requested=new URLSearchParams(window.location.search).get("page") as Page|null;const allowed:Page[]=["dashboard","pos","orders","customers","delivery","inventory","accounts","settlements","team","settings"];return requested&&allowed.includes(requested)?requested:"dashboard"});
  const setPage=(next:Page)=>{setPageState(next);const url=new URL(window.location.href);url.searchParams.set("page",next);window.history.replaceState({}, "", url.toString())};
  const [loading,setLoading]=useState(true);
  const [busy,setBusy]=useState(false);
@@ -193,14 +195,14 @@ export default function App(){
   <aside className={mobileNavOpen?"sidebar mobile-open":"sidebar"}>
    <div className="side-brand"><img className="aquanic-brand-logo" src="./aquanic-logo.svg" alt="Aquanic" /><div><b>Fieldflow</b><small>AQUANIC OPERATIONS</small></div></div>
    <div className="org-switch"><span className="org-dot"/> Aquanic Water <span className="chevron">⌄</span></div>
-   {["WORKSPACE","OPERATIONS","FINANCE","SETTINGS"].filter(group=>visibleNav.some(n=>n.group===group)).map(group=><div className="nav-group" key={group}><div className="nav-label">{group}</div>{visibleNav.filter(n=>n.group===group).map(n=><button key={n.id} onClick={()=>{setPage(n.id);setMobileNavOpen(false)}} className={page===n.id?"nav-item active":"nav-item"}><span className="nav-icon">{n.icon}</span>{n.label}{n.id==="orders"&&stats.pending!=="—"&&stats.pending!=="0"&&<em>{stats.pending}</em>}</button>)}</div>)}
+   {["WORKSPACE","OPERATIONS","FINANCE","ADMIN"].filter(group=>visibleNav.some(n=>n.group===group)).map(group=><div className="nav-group" key={group}><div className="nav-label">{group}</div>{visibleNav.filter(n=>n.group===group).map(n=><button key={n.id} onClick={()=>{setPage(n.id);setMobileNavOpen(false)}} className={page===n.id?"nav-item active":"nav-item"}><span className="nav-icon">{n.icon}</span>{n.label}{n.id==="orders"&&stats.pending!=="—"&&stats.pending!=="0"&&<em>{stats.pending}</em>}</button>)}</div>)}
    <div className="side-bottom"><div className="user-mini"><div className="avatar">{name.slice(0,1).toUpperCase()}</div><div><b>{name}</b><small>{roleLabels[member.role]}</small></div><button title="Sign out" onClick={()=>supabase.auth.signOut()}>↪</button></div><div className="secure-note">● Secure Supabase session</div></div>
   </aside>
   <main className="main">
    <header className="topbar"><button className="mobile-menu-toggle" aria-label="Open navigation" onClick={()=>setMobileNavOpen(v=>!v)}>☰</button><button className="mobile-brand" onClick={()=>setPage("dashboard")}><img className="mobile-aquanic-logo" src="./aquanic-logo.svg" alt="Aquanic" /> Fieldflow</button><div className="breadcrumbs">Aquanic <span>/</span> {pageTitle}</div><div className="top-right"><span className="live-dot">● Live workspace</span><button className="icon-btn" title="Refresh" onClick={()=>location.reload()}>↻</button>{(member.role==="delivery_staff")?<button className="avatar profile-avatar" title="Profile & statement" aria-label="Open profile and statement" onClick={()=>setShowProfile(true)}>{name.slice(0,1).toUpperCase()}</button>:<div className="avatar">{name.slice(0,1).toUpperCase()}</div>}</div></header>
    <div className="content">
     <div className="page-head"><div><div className="eyebrow">AQUANIC · OPERATIONS PLATFORM</div><h1>{page==="dashboard"?"Good day, "+name.split(" ")[0]+".":pageTitle}</h1><p>{page==="dashboard"?"Your connected operations workspace.":"Manage "+pageTitle.toLowerCase()+" from one connected workspace."}</p></div>{page==="orders"&&can(["admin"])&&<button className="primary" onClick={()=>setPage("pos")}>＋ Create order</button>}</div>
-    {page==="pos"?<POSPage role={member.role}/>:page==="customers"?<CustomersPage/>:page==="team"?<TeamPage role={member.role} userId={session.user.id}/>:page==="accounts"?<AccountsPage role={member.role}/>:page==="delivery"?<DeliveryPage userId={session.user.id} role={member.role}/>:page==="orders"?<OrdersPage role={member.role}/>:page==="inventory"?<PlantOperationsPage/>:page==="settings"?<SettingsPage role={member.role}/>:page==="dashboard"?<div className="v2-dashboard">
+    {page==="pos"?<POSPage role={member.role}/>:page==="customers"?<CustomersPage/>:page==="team"?<TeamPage role={member.role} userId={session.user.id}/>:page==="settlements"?<SettlementPage/>:page==="accounts"?<AccountsPage role={member.role}/>:page==="delivery"?<DeliveryPage userId={session.user.id} role={member.role}/>:page==="orders"?<OrdersPage role={member.role}/>:page==="inventory"?<PlantOperationsPage/>:page==="settings"?<SettingsPage role={member.role}/>:page==="dashboard"?<div className="v2-dashboard">
      <section className="v2-welcome"><div><span className="section-eyebrow">AQUANIC OPERATIONS · TODAY</span><h2>Good day, {name.split(" ")[0]}.</h2><p>Run orders, plant stock and deliveries from one clear operations desk.</p><div className="v2-welcome-actions"><button className="primary" onClick={()=>setPage("pos")}>＋ Create POS order</button><button className="secondary" onClick={()=>setPage("inventory")}>Log fill batch</button></div></div><div className="v2-watermark">A<span>Q</span></div></section>
      <div className="v2-section-heading"><div><span className="section-eyebrow">LIVE BUSINESS SNAPSHOT</span><h2>Today's operations</h2></div><button className="secondary" onClick={()=>location.reload()}>↻ Refresh data</button></div>
      <div className="v2-kpi-grid"><Metric label="Total orders" value={stats.orders} hint="All recorded orders" icon="▤"/><Metric label="Pending orders" value={stats.pending} hint="Awaiting dispatch" icon="◷"/><Metric label="Deliveries in progress" value={stats.deliveries} hint="Assigned / on the way" icon="⇢"/><Metric label="Collections today" value={stats.collections} hint="Cash and UPI recorded" icon="₹"/><Metric label="Customer receivables" value={stats.receivables} hint="Outstanding udhaar" icon="◌"/><Metric label="Sales value" value={stats.sales} hint="Recorded business sales" icon="↗"/><Metric label="Depot empty jars" value={stats.empty} hint="Available to refill" icon="◯"/><Metric label="Ready filled jars" value={stats.filled} hint="Available for dispatch" icon="◉"/><Metric label="Jars with customers" value={stats.customerStock} hint="Reusable jar custody" icon="♙"/></div>
