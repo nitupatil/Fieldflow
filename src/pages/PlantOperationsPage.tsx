@@ -25,7 +25,7 @@ export default function PlantOperationsPage(){
  const stockFor=(condition:string,location:string)=>balances.filter(x=>x.item_id===itemId&&x.condition===condition&&x.location_type===location).reduce((s,x)=>s+Number(x.quantity_on_hand||0),0);
  const depotEmpty=useMemo(()=>stockFor("empty","depot"),[balances,itemId]);
  const depotFilled=useMemo(()=>stockFor("filled","depot"),[balances,itemId]);
- const totalDamaged=useMemo(()=>balances.filter(x=>x.item_id===itemId&&x.condition==="damaged").reduce((s,x)=>s+Number(x.quantity_on_hand||0),0),[balances,itemId]);
+ const totalDamaged=useMemo(()=>balances.filter(x=>x.item_id===itemId&&x.condition==="damaged").reduce((s,x)=>s+Number(x.quantity_on_hand||0),0),[balances,itemId]);\n const withStaff=useMemo(()=>stockFor("filled","staff")+stockFor("empty","staff"),[balances,itemId]);\n const withCustomers=useMemo(()=>stockFor("filled","customer")+stockFor("empty","customer"),[balances,itemId]);
  async function submit(e:FormEvent){
   e.preventDefault();const n=Number(quantity);
   if(!itemId||!Number.isInteger(n)||n<=0){setError("Choose a jar item and enter a whole-number batch quantity.");return}
@@ -45,7 +45,7 @@ export default function PlantOperationsPage(){
    <div className="plant-stock-grid">
     <section className="plant-stock-card"><span>Depot empty jars</span><strong>{qty(depotEmpty)}</strong><small>Available for filling</small></section>
     <section className="plant-stock-card ready"><span>Ready filled jars</span><strong>{qty(depotFilled)}</strong><small>Available for dispatch</small></section>
-    <section className="plant-stock-card damaged"><span>Damaged jars</span><strong>{qty(totalDamaged)}</strong><small>Quarantined / unusable</small></section>
+    <section className="plant-stock-card damaged"><span>Damaged jars</span><strong>{qty(totalDamaged)}</strong><small>Quarantined / unusable</small></section><section className="plant-stock-card"><span>With delivery staff</span><strong>{qty(withStaff)}</strong><small>Filled + empty in field</small></section><section className="plant-stock-card"><span>With customers</span><strong>{qty(withCustomers)}</strong><small>Reusable jar custody</small></section>
    </div>
    <section className="panel plant-batch-panel">
     <div className="panel-head"><div><span className="section-eyebrow">NEW PRODUCTION BATCH</span><h2>Log a fill & label batch</h2><p>Example: 50 × 20L jars. Stock changes only after the server confirms the batch.</p></div><span className="tag">ATOMIC STOCK POSTING</span></div>
