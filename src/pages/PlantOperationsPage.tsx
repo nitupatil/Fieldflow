@@ -25,7 +25,9 @@ export default function PlantOperationsPage(){
  const stockFor=(condition:string,location:string)=>balances.filter(x=>x.item_id===itemId&&x.condition===condition&&x.location_type===location).reduce((s,x)=>s+Number(x.quantity_on_hand||0),0);
  const depotEmpty=useMemo(()=>stockFor("empty","depot"),[balances,itemId]);
  const depotFilled=useMemo(()=>stockFor("filled","depot"),[balances,itemId]);
- const totalDamaged=useMemo(()=>balances.filter(x=>x.item_id===itemId&&x.condition==="damaged").reduce((s,x)=>s+Number(x.quantity_on_hand||0),0),[balances,itemId]);\n const withStaff=useMemo(()=>stockFor("filled","staff")+stockFor("empty","staff"),[balances,itemId]);\n const withCustomers=useMemo(()=>stockFor("filled","customer")+stockFor("empty","customer"),[balances,itemId]);
+ const totalDamaged=useMemo(()=>balances.filter(x=>x.item_id===itemId&&x.condition==="damaged").reduce((s,x)=>s+Number(x.quantity_on_hand||0),0),[balances,itemId]);
+ const withStaff=useMemo(()=>stockFor("filled","staff")+stockFor("empty","staff"),[balances,itemId]);
+ const withCustomers=useMemo(()=>stockFor("filled","customer")+stockFor("empty","customer"),[balances,itemId]);
  async function submit(e:FormEvent){
   e.preventDefault();const n=Number(quantity);
   if(!itemId||!Number.isInteger(n)||n<=0){setError("Choose a jar item and enter a whole-number batch quantity.");return}
