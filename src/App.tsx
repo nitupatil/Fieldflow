@@ -3,8 +3,6 @@ import type { FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase, roleLabels, type FieldflowRole } from "./lib/supabase";
 import { fieldflowApi } from "./lib/api";
-import InventoryPage from "./pages/InventoryPage";
-import WhatsAppAutomationPage from "./pages/WhatsAppAutomationPage";
 import OrdersPage from "./pages/OrdersPage";
 import DeliveryPage from "./pages/DeliveryPage";
 import AccountsPage from "./pages/AccountsPage";
@@ -12,39 +10,33 @@ import CustomersPage from "./pages/CustomersPage";
 import TeamPage from "./pages/TeamPage";
 import POSPage from "./pages/POSPage";
 import SettingsPage from "./pages/SettingsPage";
-import LeadsPage from "./pages/LeadsPage";
-import CouponsPage from "./pages/CouponsPage";
 import DeliveryProfilePanel from "./components/DeliveryProfilePanel";
+import PlantOperationsPage from "./pages/PlantOperationsPage";
 
-type Page = "dashboard"|"pos"|"orders"|"leads"|"customers"|"inventory"|"delivery"|"accounts"|"automation"|"team"|"settings"|"coupons";
+type Page = "dashboard"|"pos"|"orders"|"customers"|"inventory"|"delivery"|"accounts"|"team"|"settings";
 type Member = { role: FieldflowRole; active: boolean; full_name?: string; must_change_password?: boolean };
 type AuthMode = "login"|"first-admin";
 
 const nav: {id:Page;label:string;icon:string;group:string}[] = [
- {id:"dashboard",label:"Overview",icon:"◫",group:"WORKSPACE"},
- {id:"orders",label:"Orders",icon:"▤",group:"WORKSPACE"},
- {id:"pos",label:"Point of sale",icon:"＋",group:"WORKSPACE"},
- {id:"customers",label:"Customers",icon:"♙",group:"WORKSPACE"},
- {id:"leads",label:"Lead pipeline",icon:"◈",group:"WORKSPACE"},
- {id:"delivery",label:"Delivery",icon:"⌁",group:"OPERATIONS"},
- {id:"inventory",label:"Inventory",icon:"▦",group:"OPERATIONS"},
- {id:"accounts",label:"Accounts & ledger",icon:"₹",group:"FINANCE"},
- {id:"coupons",label:"Coupons & promotions",icon:"％",group:"FINANCE"},
- {id:"automation",label:"WhatsApp automation",icon:"◉",group:"SETTINGS"},
- {id:"team",label:"Team & roles",icon:"♧",group:"SETTINGS"},
- {id:"settings",label:"Settings",icon:"⚙",group:"SETTINGS"}
+ {id:"dashboard",label:"Overview",icon:"⌂",group:"WORKSPACE"},
+ {id:"pos",label:"New POS Order",icon:"＋",group:"WORKSPACE"},
+ {id:"orders",label:"Orders & Dispatch",icon:"▤",group:"WORKSPACE"},
+ {id:"customers",label:"Customers & Udhaar",icon:"♙",group:"WORKSPACE"},
+ {id:"inventory",label:"Plant & Jars",icon:"◉",group:"OPERATIONS"},
+ {id:"delivery",label:"Delivery Control",icon:"⇢",group:"OPERATIONS"},
+ {id:"accounts",label:"Accounts & Settlement",icon:"₹",group:"FINANCE"},
+ {id:"team",label:"Delivery Team",icon:"♧",group:"ADMIN"},
+ {id:"settings",label:"Business Settings",icon:"⚙",group:"ADMIN"}
 ];
 
 function pageAllowed(role:FieldflowRole,id:Page){
- if(role==="admin")return true;
- const rules:Record<Page,FieldflowRole[]>={dashboard:[],orders:["manager","sales","delivery_manager","delivery_staff","partner","accountant","viewer"],pos:["manager","sales"],customers:["manager","sales","delivery_manager","accountant","viewer"],leads:["manager","sales","viewer"],delivery:["manager","delivery_manager","delivery_staff","partner"],inventory:["inventory_manager","manager","delivery_manager","delivery_staff","accountant","viewer"],accounts:["accountant","manager"],coupons:["manager"],automation:["manager"],team:["manager"],settings:["manager"]};
- return id==="dashboard"||rules[id].includes(role);
+ return role==="admin"||id==="delivery";
 }
 
 export default function App(){
  const [session,setSession]=useState<Session|null>(null);
  const [member,setMember]=useState<Member|null>(null);
- const [page,setPageState]=useState<Page>(()=>{const requested=new URLSearchParams(window.location.search).get("page") as Page|null;const allowed:Page[]=["dashboard","pos","orders","leads","customers","delivery","inventory","accounts","team","automation","settings","coupons"];return requested&&allowed.includes(requested)?requested:"dashboard"});
+ const [page,setPageState]=useState<Page>(()=>{const requested=new URLSearchParams(window.location.search).get("page") as Page|null;const allowed:Page[]=["dashboard","pos","orders","customers","delivery","inventory","accounts","team","settings"];return requested&&allowed.includes(requested)?requested:"dashboard"});
  const setPage=(next:Page)=>{setPageState(next);const url=new URL(window.location.href);url.searchParams.set("page",next);window.history.replaceState({}, "", url.toString())};
  const [loading,setLoading]=useState(true);
  const [busy,setBusy]=useState(false);
@@ -77,7 +69,7 @@ export default function App(){
    if(!live)return;
    if(readError){setError("Could not load your Fieldflow role. Please contact the administrator.");return}
    if(!data||!data.active){setMember(null);setError("This Supabase account is not yet assigned to an active Fieldflow role.");return}
-   setMember(data as Member);setError("");
+   setMember({...data,role:data.role==="admin"?"admin":"delivery_staff"} as Member);setError("");
   })().catch(e=>{if(live)setError(e instanceof Error?e.message:"Could not load account")});
   return()=>{live=false};
  },[session]);
@@ -195,9 +187,9 @@ export default function App(){
 
  const can=(roles:FieldflowRole[])=>roles.includes(member.role)||member.role==="admin";
  const canAccessPage=(id:Page)=>pageAllowed(member.role,id);
- const visibleNav=nav.filter(n=>canAccessPage(n.id)&&(member.role!=="delivery_staff"||n.id==="delivery"));
+ const visibleNav=nav.filter(n=>canAccessPage(n.id));
  const pageTitle=nav.find(x=>x.id===page)?.label||"Overview";
- return <div className="shell">
+ return <div className={member.role==="delivery_staff"?"shell delivery-shell":"shell"}>
   <aside className={mobileNavOpen?"sidebar mobile-open":"sidebar"}>
    <div className="side-brand"><img className="aquanic-brand-logo" src="./aquanic-logo.svg" alt="Aquanic" /><div><b>Fieldflow</b><small>AQUANIC OPERATIONS</small></div></div>
    <div className="org-switch"><span className="org-dot"/> Aquanic Water <span className="chevron">⌄</span></div>
@@ -205,91 +197,20 @@ export default function App(){
    <div className="side-bottom"><div className="user-mini"><div className="avatar">{name.slice(0,1).toUpperCase()}</div><div><b>{name}</b><small>{roleLabels[member.role]}</small></div><button title="Sign out" onClick={()=>supabase.auth.signOut()}>↪</button></div><div className="secure-note">● Secure Supabase session</div></div>
   </aside>
   <main className="main">
-   <header className="topbar"><button className="mobile-menu-toggle" aria-label="Open navigation" onClick={()=>setMobileNavOpen(v=>!v)}>☰</button><button className="mobile-brand" onClick={()=>setPage("dashboard")}><img className="mobile-aquanic-logo" src="./aquanic-logo.svg" alt="Aquanic" /> Fieldflow</button><div className="breadcrumbs">Aquanic <span>/</span> {pageTitle}</div><div className="top-right"><span className="live-dot">● Live workspace</span><button className="icon-btn" title="Refresh" onClick={()=>location.reload()}>↻</button>{(member.role==="delivery_staff"||member.role==="partner")?<button className="avatar profile-avatar" title="Profile & statement" aria-label="Open profile and statement" onClick={()=>setShowProfile(true)}>{name.slice(0,1).toUpperCase()}</button>:<div className="avatar">{name.slice(0,1).toUpperCase()}</div>}</div></header>
+   <header className="topbar"><button className="mobile-menu-toggle" aria-label="Open navigation" onClick={()=>setMobileNavOpen(v=>!v)}>☰</button><button className="mobile-brand" onClick={()=>setPage("dashboard")}><img className="mobile-aquanic-logo" src="./aquanic-logo.svg" alt="Aquanic" /> Fieldflow</button><div className="breadcrumbs">Aquanic <span>/</span> {pageTitle}</div><div className="top-right"><span className="live-dot">● Live workspace</span><button className="icon-btn" title="Refresh" onClick={()=>location.reload()}>↻</button>{(member.role==="delivery_staff")?<button className="avatar profile-avatar" title="Profile & statement" aria-label="Open profile and statement" onClick={()=>setShowProfile(true)}>{name.slice(0,1).toUpperCase()}</button>:<div className="avatar">{name.slice(0,1).toUpperCase()}</div>}</div></header>
    <div className="content">
-    <div className="page-head"><div><div className="eyebrow">AQUANIC · OPERATIONS PLATFORM</div><h1>{page==="dashboard"?"Good day, "+name.split(" ")[0]+".":pageTitle}</h1><p>{page==="dashboard"?"Your connected operations workspace.":"Manage "+pageTitle.toLowerCase()+" from one connected workspace."}</p></div>{page==="orders"&&can(["manager","sales"])&&<button className="primary" onClick={()=>setPage("pos")}>＋ Create order</button>}</div>
-    {page==="pos"?<POSPage role={member.role}/>:page==="coupons"?<CouponsPage role={member.role}/>:page==="leads"?<LeadsPage/>:page==="customers"?<CustomersPage/>:page==="team"?<TeamPage role={member.role} userId={session.user.id}/>:page==="accounts"?<AccountsPage role={member.role}/>:page==="delivery"?<DeliveryPage userId={session.user.id} role={member.role}/>:page==="orders"?<OrdersPage role={member.role}/>:page==="automation"?<WhatsAppAutomationPage role={member.role}/>:page==="inventory"?<InventoryPage role={member.role} userId={session.user.id}/>:page==="settings"?<SettingsPage role={member.role}/>:page==="dashboard"?<div className="admin-dashboard">
-     <section className="admin-hero">
-      <div className="admin-hero-copy">
-       <span className="hero-kicker"><i/> AQUANIC OPERATIONS</span>
-       <h2>Your business,<br/><em>in one clear view.</em></h2>
-       <p>Track orders, deliveries, customers and cash flow from your operations desk.</p>
-       <div className="hero-actions">
-        {can(["manager","sales"])&&<button className="hero-primary" onClick={()=>setPage("pos")}><span>＋</span> Create new order</button>}
-        <button className="hero-secondary" onClick={()=>setPage("delivery")}>View deliveries <span>→</span></button>
-       </div>
-      </div>
-      <div className="hero-visual" aria-hidden="true">
-       <div className="hero-orbit orbit-one"/><div className="hero-orbit orbit-two"/>
-       <div className="hero-spark spark-one">✦</div><div className="hero-spark spark-two">✦</div>
-       <svg viewBox="0 0 360 250" role="img" aria-label="Illustration of Aquanic water delivery">
-        <ellipse cx="190" cy="220" rx="130" ry="17" fill="#123c50" opacity=".13"/>
-        <path d="M65 182 194 205 303 164 175 140Z" fill="#b7e9e8"/>
-        <path d="m65 182 0 15 129 26v-18Z" fill="#72c9ca"/>
-        <path d="m194 223 109-42v-17l-109 41Z" fill="#3aaab4"/>
-        <g transform="translate(176 48)">
-         <path d="M0 30 72 4l71 26-72 28Z" fill="#ffd65c"/>
-         <path d="m0 30 0 91 71 31V59Z" fill="#f3b82e"/>
-         <path d="m71 59 72-29v91l-72 31Z" fill="#e99821"/>
-         <path d="m18 39 53-21 52 21-52 21Z" fill="#fff3c6"/>
-         <path d="m35 40 36-14 35 14-35 14Z" fill="#8ed8df"/>
-         <path d="m71 60 0 75" stroke="#fff" strokeWidth="3" opacity=".65"/>
-         <path d="m17 76 36 14v26l-36-14Z" fill="#fff" opacity=".8"/>
-         <path d="m88 80 38-15v25l-38 15Z" fill="#fff" opacity=".65"/>
-        </g>
-        <g transform="translate(34 100)">
-         <path d="M22 61h92l17 29H8Z" fill="#087e94"/>
-         <path d="M35 31h57l22 32H20Z" fill="#19a7b6"/>
-         <path d="M48 37h37l15 22H34Z" fill="#d8f7f4"/>
-         <path d="M15 66h102v19H15Z" fill="#075c75"/>
-         <circle cx="35" cy="91" r="17" fill="#18394a"/><circle cx="35" cy="91" r="8" fill="#d8edf0"/>
-         <circle cx="106" cy="91" r="17" fill="#18394a"/><circle cx="106" cy="91" r="8" fill="#d8edf0"/>
-         <path d="M13 58h-9l-4 12h16M119 62h13l7 12h-16" fill="none" stroke="#ffd15a" strokeWidth="6" strokeLinecap="round"/>
-         <path d="M52 20h25" stroke="#fff" strokeWidth="6" strokeLinecap="round"/>
-        </g>
-        <g transform="translate(260 25)">
-         <path d="M18 0c-10 0-18 8-18 18 0 14 18 33 18 33s18-19 18-33C36 8 28 0 18 0Z" fill="#f06c63"/>
-         <circle cx="18" cy="18" r="7" fill="#fff"/>
-        </g>
-        <path d="M120 33c13-15 32-18 45-7M125 47c8-8 18-10 27-7" stroke="#fff" strokeWidth="5" strokeLinecap="round" fill="none" opacity=".9"/>
-       </svg>
-       <div className="hero-float-card"><span>💧</span><div><b>Freshness in every drop</b><small>Every delivery matters</small></div></div>
-      </div>
-     </section>
-     <div className="dashboard-section-heading"><div><span className="section-eyebrow">LIVE BUSINESS SNAPSHOT</span><h2>At a glance</h2></div><span className="live-chip"><i/> Live data</span></div>
-     <div className="admin-kpi-grid">
-      <Metric label="Total sales" value={stats.sales} hint="Sales & delivery revenue" icon="₹"/>
-      <Metric label="Total orders" value={stats.orders} hint="All recorded orders" icon="▤"/>
-      <Metric label="Customers" value={stats.customers} hint="Registered accounts" icon="♙"/>
-      <Metric label="Pending orders" value={stats.pending} hint="Awaiting processing" icon="◷"/>
-      <Metric label="Pending deliveries" value={stats.deliveries} hint="Out for delivery" icon="⇢"/>
-      <Metric label="Collections today" value={stats.collections} hint="Customer receipts" icon="₹"/>
-      <Metric label="Receivables" value={stats.receivables} hint="Outstanding balances" icon="◷"/>
-      <Metric label="Expenses" value={stats.expenses} hint="Posted expenses" icon="↘"/>
-      <Metric label="Empty at depot" value={stats.empty} hint="Returnable stock" icon="◯"/>
-      <Metric label="Filled at depot" value={stats.filled} hint="Ready to dispatch" icon="◉"/>
-      <Metric label="With customers" value={stats.customerStock} hint="Containers outside" icon="♙"/>
-     </div>
-     <div className="dashboard-lower">
-      <section className="dashboard-modules-panel">
-       <div className="dashboard-panel-heading"><div><span className="section-eyebrow">YOUR WORKSPACE</span><h2>Explore modules</h2><p>Everything you need to run Aquanic, neatly organised.</p></div><span className="module-count">{nav.filter(n=>n.id!=="dashboard").length} modules</span></div>
-       <div className="admin-module-grid">{nav.filter(n=>n.id!=="dashboard"&&pageAllowed(member.role,n.id)&&(n.id!=="pos"||can(["manager","sales"]))&&(n.id!=="customers"||can(["manager","sales","delivery_manager","accountant","viewer"]))&&(n.id!=="accounts"||can(["accountant","manager"]))&&(n.id!=="coupons"||can(["manager"]))&&(n.id!=="inventory"||can(["inventory_manager","manager","delivery_manager","delivery_staff","accountant","viewer"]))&&(n.id!=="team"||can(["manager"]))&&(n.id!=="automation"||can(["manager"]))&&(n.id!=="settings"||can(["manager"]))).map((n,i)=><button className="admin-module-card" data-tone={i%8} key={n.id} onClick={()=>setPage(n.id)}><span className="admin-module-art"><i>{n.icon}</i><b/></span><span className="admin-module-copy"><b>{n.label}</b><small>Open module <span>↗</span></small></span></button>)}</div>
-      </section>
-      <section className="dashboard-system-panel">
-       <div className="dashboard-panel-heading"><div><span className="section-eyebrow">PLATFORM HEALTH</span><h2>System status</h2><p>Connected services and readiness.</p></div><span className="system-pulse">●</span></div>
-       <div className="admin-system-row"><span className="system-dot green"/> <span>Supabase authentication</span><b>Connected</b></div>
-       <div className="admin-system-row"><span className="system-dot green"/> <span>Customers & orders</span><b>Available</b></div>
-       <div className="admin-system-row"><span className="system-dot green"/> <span>Inventory ledger</span><b>Available</b></div>
-       <div className="admin-system-row"><span className="system-dot amber"/> <span>WhatsApp automation</span><b>Setup required</b></div>
-       <div className="admin-system-row"><span className="system-dot green"/> <span>Accounting ledger</span><b>Available</b></div>
-       <div className="admin-system-note">Enter verified physical opening stock before relying on inventory balances. WhatsApp messages are sent only through approved templates and active rules.</div>
-      </section>
-     </div>
+    <div className="page-head"><div><div className="eyebrow">AQUANIC · OPERATIONS PLATFORM</div><h1>{page==="dashboard"?"Good day, "+name.split(" ")[0]+".":pageTitle}</h1><p>{page==="dashboard"?"Your connected operations workspace.":"Manage "+pageTitle.toLowerCase()+" from one connected workspace."}</p></div>{page==="orders"&&can(["admin"])&&<button className="primary" onClick={()=>setPage("pos")}>＋ Create order</button>}</div>
+    {page==="pos"?<POSPage role={member.role}/>:page==="customers"?<CustomersPage/>:page==="team"?<TeamPage role={member.role} userId={session.user.id}/>:page==="accounts"?<AccountsPage role={member.role}/>:page==="delivery"?<DeliveryPage userId={session.user.id} role={member.role}/>:page==="orders"?<OrdersPage role={member.role}/>:page==="inventory"?<PlantOperationsPage/>:page==="settings"?<SettingsPage role={member.role}/>:page==="dashboard"?<div className="v2-dashboard">
+     <section className="v2-welcome"><div><span className="section-eyebrow">AQUANIC OPERATIONS · TODAY</span><h2>Good day, {name.split(" ")[0]}.</h2><p>Run orders, plant stock and deliveries from one clear operations desk.</p><div className="v2-welcome-actions"><button className="primary" onClick={()=>setPage("pos")}>＋ Create POS order</button><button className="secondary" onClick={()=>setPage("inventory")}>Log fill batch</button></div></div><div className="v2-watermark">A<span>Q</span></div></section>
+     <div className="v2-section-heading"><div><span className="section-eyebrow">LIVE BUSINESS SNAPSHOT</span><h2>Today's operations</h2></div><button className="secondary" onClick={()=>location.reload()}>↻ Refresh data</button></div>
+     <div className="v2-kpi-grid"><Metric label="Total orders" value={stats.orders} hint="All recorded orders" icon="▤"/><Metric label="Pending orders" value={stats.pending} hint="Awaiting dispatch" icon="◷"/><Metric label="Deliveries in progress" value={stats.deliveries} hint="Assigned / on the way" icon="⇢"/><Metric label="Collections today" value={stats.collections} hint="Cash and UPI recorded" icon="₹"/><Metric label="Customer receivables" value={stats.receivables} hint="Outstanding udhaar" icon="◌"/><Metric label="Sales value" value={stats.sales} hint="Recorded business sales" icon="↗"/><Metric label="Depot empty jars" value={stats.empty} hint="Available to refill" icon="◯"/><Metric label="Ready filled jars" value={stats.filled} hint="Available for dispatch" icon="◉"/><Metric label="Jars with customers" value={stats.customerStock} hint="Reusable jar custody" icon="♙"/></div>
+     <div className="v2-section-heading"><div><span className="section-eyebrow">DAILY WORKFLOW</span><h2>Quick access</h2></div></div>
+     <div className="v2-quick-grid"><button onClick={()=>setPage("pos")}><i>＋</i><b>New POS order</b><small>Create a walk-in or phone order</small><span>Open POS →</span></button><button onClick={()=>setPage("inventory")}><i>◉</i><b>Plant & jar stock</b><small>Fill, seal, label and reconcile jars</small><span>Open plant →</span></button><button onClick={()=>setPage("orders")}><i>▤</i><b>Orders & dispatch</b><small>Assign deliveries and track status</small><span>Open orders →</span></button><button onClick={()=>setPage("customers")}><i>♙</i><b>Customers & udhaar</b><small>Customer details, jar custody and dues</small><span>Open customers →</span></button><button onClick={()=>setPage("accounts")}><i>₹</i><b>Accounts & settlement</b><small>Collections, staff ledger and payouts</small><span>Open accounts →</span></button><button onClick={()=>setPage("team")}><i>♧</i><b>Delivery team</b><small>Invite and manage delivery boys</small><span>Open team →</span></button></div>
     </div>:<section className="panel module-placeholder"><div className="module-icon large">{nav.find(n=>n.id===page)?.icon}</div><h2>{pageTitle}</h2><p>This module is being connected to the Fieldflow v2 data model. Existing Supabase orders, customers and WhatsApp integrations are being retained.</p><div className="status-row"><span>Signed in as</span><b>{name}</b></div><div className="status-row"><span>Access role</span><b>{roleLabels[member.role]}</b></div><div className="callout">This module will activate after its secure API and data model are deployed. No sample figures are shown as live business data.</div></section>}
     <footer>Fieldflow ERP <span>·</span> Asia/Kolkata <span>·</span> INR <span>·</span> FY 2026–27</footer>
    </div>
   </main>
- {showProfile&&(member.role==="delivery_staff"||member.role==="partner")&&<DeliveryProfilePanel userId={session.user.id} name={name} role={roleLabels[member.role]} onClose={()=>setShowProfile(false)}/>}
+ {showProfile&&member.role==="delivery_staff"&&<DeliveryProfilePanel userId={session.user.id} name={name} role={roleLabels[member.role]} onClose={()=>setShowProfile(false)}/>}
   </div>;
 }
 function money(n:number|string|undefined){return "₹"+Number(n||0).toLocaleString("en-IN",{maximumFractionDigits:0})}
