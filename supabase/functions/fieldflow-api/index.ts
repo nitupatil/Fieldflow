@@ -636,7 +636,7 @@ Deno.serve(async(req:Request)=>{
    if(deny(["manager"]))return json({error:"Not authorised"},403);
    const {data,error}=await db.from("fieldflow_members").select("user_id,full_name,phone,role,active,created_at").order("created_at");
    if(error)throw error;
-   const team=await Promise.all((data||[]).map(async m=>{const [{data:u},{data:share}]=await Promise.all([db.auth.admin.getUserById(m.user_id),db.from("fieldflow_partner_shares").select("share_percent").eq("user_id",m.user_id).maybeSingle()]);return {...m,role:m.role==="admin"?"admin":"delivery_staff",email:u?.user?.email||""}}));
+   const team=await Promise.all((data||[]).map(async m=>{const {data:u}=await db.auth.admin.getUserById(m.user_id);return {...m,role:m.role==="admin"?"admin":"delivery_staff",email:u?.user?.email||""}}));
    return json({members:team});
   }
 
@@ -644,7 +644,7 @@ Deno.serve(async(req:Request)=>{
    if(role!=="admin")return json({error:"Only the administrator can invite team members"},403);
    const name=String(body.full_name||"").trim(),email=String(body.email||"").trim().toLowerCase(),newRole=String(body.role||"");
    if(name.length<2||!/^\S+@\S+\.\S+$/.test(email)||!roles.includes(newRole))return json({error:"Enter a valid name, email and role"},400);
-   const sharePercent=Number(body.share_percent||0);
+
     
     const {data:invited,error:inviteError}=await db.auth.admin.inviteUserByEmail(email,{data:{full_name:name}});
    if(inviteError)throw inviteError;if(!invited.user)return json({error:"Invitation was not created"},500);
@@ -664,7 +664,7 @@ Deno.serve(async(req:Request)=>{
    if(typeof body.active==="boolean")updates.active=body.active;
    if(body.role!==undefined){const nextRole=String(body.role);if(!roles.includes(nextRole))return json({error:"Choose Admin or Delivery Boy"},400);updates.role=nextRole;}
    if(body.full_name!==undefined)updates.full_name=String(body.full_name).trim();
-   if(!Object.keys(updates).length&&!Object.prototype.hasOwnProperty.call(body,"share_percent"))return json({error:"No changes provided"},400);
+   if(!Object.keys(updates).length)return json({error:"No changes provided"},400);
    const removingAdmin=target.role==="admin"&&(updates.active===false||(typeof updates.role==="string"&&updates.role!=="admin"));
    if(removingAdmin){
     const {count,error:countError}=await db.from("fieldflow_members").select("user_id",{count:"exact",head:true}).eq("role","admin").eq("active",true).neq("user_id",id);
