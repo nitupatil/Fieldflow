@@ -120,7 +120,7 @@ Deno.serve(async(req:Request)=>{
     const walletAccrued=p.filter((x:any)=>x.purpose==="commission_accrual"&&x.staff_user_id===person.user_id&&x.status==="posted").reduce((n:number,x:any)=>n+Number(x.amount||0),0);
     const walletPaid=p.filter((x:any)=>x.purpose==="commission_paid"&&x.staff_user_id===person.user_id&&x.status==="posted").reduce((n:number,x:any)=>n+Number(x.amount||0),0);
     const own=balances.filter((x:any)=>x.location_id===person.user_id);
-    return {...person,cash_expected:Math.max(0,cashCollected-cashDeposited),wallet_due:Math.max(0,walletAccrued-walletPaid),filled_with_staff:own.filter((x:any)=>x.condition==="filled").reduce((n:number,x:any)=>n+Number(x.quantity_on_hand||0),0),empty_with_staff:own.filter((x:any)=>x.condition==="empty").reduce((n:number,x:any)=>n+Number(x.quantity_on_hand||0),0)};
+    return {...person,cash_expected:Math.max(0,cashCollected-cashDeposited),wallet_due:Math.max(0,walletAccrued-walletPaid),stock_by_item:own.map((x:any)=>({item_id:x.item_id,condition:x.condition,quantity_on_hand:Number(x.quantity_on_hand||0)}))};
    });
    return json({staff,items:itemsResult.data||[]});
   }
