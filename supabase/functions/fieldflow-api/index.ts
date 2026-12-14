@@ -120,7 +120,7 @@ Deno.serve(async(req:Request)=>{
   if(action==="add-backup-recipient"){
    if(role!=="admin")return json({error:"Only an administrator can manage backup recipients"},403);
    const email=String(body.email||"").trim().toLowerCase();
-   if(email.length>254||!/^[a-z0-9.!#$%&'*+\\/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i.test(email))return json({error:"Enter a valid email address."},400);
+   if(email.length>254||!/^[a-z0-9.!#$%&'*+\\/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i.test(email))return json({error:"Enter a valid email address."},400);
    const {data:existing,error:lookupError}=await db.from("fieldflow_backup_recipients").select("id,active").eq("email",email).maybeSingle();
    if(lookupError)throw lookupError;
    if(existing?.active)return json({error:"This email address is already on the recipient list."},409);
