@@ -103,6 +103,105 @@ Deno.serve(async(req:Request)=>{
    },inventory:stock});
   }
 
+  if(action==="get-staff-settlement-summary"){
+   if(role!=="admin")return json({error:"Only administrators can settle delivery staff"},403);
+   const [staffResult,paymentsResult,balancesResult,itemsResult]=await Promise.all([
+    db.from("fieldflow_members").select("user_id,full_name,phone").eq("role","delivery_staff").eq("active",true).order("full_name"),
+    db.from("fieldflow_payments").select("staff_user_id,collected_by,purpose,payment_mode,amount,status").in("purpose",["order_payment","staff_deposit","commission_accrual","commission_paid"]).in("status",["pending","posted"]).limit(10000),
+    db.from("fieldflow_inventory_balances").select("item_id,condition,location_type,location_id,quantity_on_hand").eq("location_type","staff"),
+    db.from("fieldflow_inventory_items").select("id,name,sku,unit_label,is_returnable,active").eq("active",true).eq("is_returnable",true).order("name")
+   ]);
+   for(const r of [staffResult,paymentsResult,balancesResult,itemsResult])if(r.error)throw r.error;
+   const payments=paymentsResult.data||[],balances=balancesResult.data||[];
+   const staff=(staffResult.data||[]).map((person:any)=>{
+    const p=payments.filter((x:any)=>x.staff_user_id===person.user_id||x.collected_by===person.user_id);
+    const cashCollected=p.filter((x:any)=>x.purpose==="order_payment"&&x.payment_mode==="cash").reduce((n:number,x:any)=>n+Number(x.amount||0),0);
+    const cashDeposited=p.filter((x:any)=>x.purpose==="staff_deposit"&&x.staff_user_id===person.user_id&&x.status==="posted").reduce((n:number,x:any)=>n+Number(x.amount||0),0);
+    const walletAccrued=p.filter((x:any)=>x.purpose==="commission_accrual"&&x.staff_user_id===person.user_id&&x.status==="posted").reduce((n:number,x:any)=>n+Number(x.amount||0),0);
+    const walletPaid=p.filter((x:any)=>x.purpose==="commission_paid"&&x.staff_user_id===person.user_id&&x.status==="posted").reduce((n:number,x:any)=>n+Number(x.amount||0),0);
+    const own=balances.filter((x:any)=>x.location_id===person.user_id);
+    return {...person,cash_expected:Math.max(0,cashCollected-cashDeposited),wallet_due:Math.max(0,walletAccrued-walletPaid),filled_with_staff:own.filter((x:any)=>x.condition==="filled").reduce((n:number,x:any)=>n+Number(x.quantity_on_hand||0),0),empty_with_staff:own.filter((x:any)=>x.condition==="empty").reduce((n:number,x:any)=>n+Number(x.quantity_on_hand||0),0)};
+   });
+   return json({staff,items:itemsResult.data||[]});
+  }
+  if(action==="list-staff-settlements"){
+   if(role!=="admin")return json({error:"Only administrators can view staff settlements"},403);
+   const {data,error}=await db.from("fieldflow_staff_settlements").select("*,staff:fieldflow_members!fieldflow_staff_settlements_staff_user_id_fkey(full_name)").order("created_at",{ascending:false}).limit(100);
+   if(error)throw error;return json({settlements:data||[]});
+  }
+  if(action==="settle-staff-eod"){
+   if(role!=="admin")return json({error:"Only administrators can settle delivery staff"},403);
+   const staffId=String(body.staff_user_id||""),ref=String(body.settlement_ref||"").trim();
+   const cashReceived=Number(body.cash_received||0),filledReturned=Number(body.filled_returned||0),emptyReturned=Number(body.empty_returned||0),walletPaid=Number(body.wallet_paid||0);
+   const itemId=String(body.inventory_item_id||"").trim(),note=String(body.note||"").trim();
+   if(!staffId||!/^EOD-[A-Z0-9-]{6,40}$/.test(ref)||![cashReceived,walletPaid].every(x=>Number.isFinite(x)&&x>=0)||![filledReturned,emptyReturned].every(x=>Number.isInteger(x)&&x>=0)||note.length>1000)return json({error:"Enter valid settlement details."},400);
+   const {data:staff,error:staffError}=await db.from("fieldflow_members").select("user_id,full_name,role,active").eq("user_id",staffId).maybeSingle();
+   if(staffError)throw staffError;if(!staff||!staff.active||staff.role!=="delivery_staff")return json({error:"Choose an active Delivery Boy account."},404);
+   const existing=await db.from("fieldflow_staff_settlements").select("id,status").eq("settlement_ref",ref).maybeSingle();
+   if(existing.error)throw existing.error;if(existing.data?.status==="settled")return json({ok:true,already_settled:true,settlement_ref:ref});
+   if(existing.data?.status==="processing")return json({error:"This settlement is already being processed. Refresh the settlement history before retrying."},409);
+   const [paymentsResult,balancesResult]=await Promise.all([
+    db.from("fieldflow_payments").select("staff_user_id,collected_by,purpose,payment_mode,amount,status").in("purpose",["order_payment","staff_deposit","commission_accrual","commission_paid"]).in("status",["pending","posted"]).limit(10000),
+    db.from("fieldflow_inventory_balances").select("item_id,condition,location_type,location_id,quantity_on_hand").eq("location_type","staff").eq("location_id",staffId)
+   ]);
+   if(paymentsResult.error)throw paymentsResult.error;if(balancesResult.error)throw balancesResult.error;
+   const ps=paymentsResult.data||[];
+   const own=ps.filter((x:any)=>x.staff_user_id===staffId||x.collected_by===staffId);
+   const cashExpected=Math.max(0,own.filter((x:any)=>x.purpose==="order_payment"&&x.payment_mode==="cash").reduce((n:number,x:any)=>n+Number(x.amount||0),0)-own.filter((x:any)=>x.purpose==="staff_deposit"&&x.status==="posted").reduce((n:number,x:any)=>n+Number(x.amount||0),0));
+   const walletDue=Math.max(0,own.filter((x:any)=>x.purpose==="commission_accrual"&&x.status==="posted").reduce((n:number,x:any)=>n+Number(x.amount||0),0)-own.filter((x:any)=>x.purpose==="commission_paid"&&x.status==="posted").reduce((n:number,x:any)=>n+Number(x.amount||0),0));
+   if(cashReceived>cashExpected+0.01)return json({error:"Cash received cannot exceed the current cash-in-hand balance of ₹"+cashExpected.toFixed(2)},400);
+   if(walletPaid>walletDue+0.01)return json({error:"Wallet payout cannot exceed the available incentive balance of ₹"+walletDue.toFixed(2)},400);
+   const stockRows=balancesResult.data||[];
+   const availableFilled=stockRows.filter((x:any)=>x.condition==="filled").reduce((n:number,x:any)=>n+Number(x.quantity_on_hand||0),0);
+   const availableEmpty=stockRows.filter((x:any)=>x.condition==="empty").reduce((n:number,x:any)=>n+Number(x.quantity_on_hand||0),0);
+   if(filledReturned>availableFilled||emptyReturned>availableEmpty)return json({error:"Returned jar quantity exceeds this delivery boy's current stock."},400);
+   if((filledReturned>0||emptyReturned>0)&&!itemId)return json({error:"Choose the returnable jar inventory item for the stock return."},400);
+   if(filledReturned>0||emptyReturned>0){
+    const {data:item,error:itemError}=await db.from("fieldflow_inventory_items").select("id").eq("id",itemId).eq("active",true).eq("is_returnable",true).maybeSingle();
+    if(itemError)throw itemError;if(!item)return json({error:"Choose a valid active returnable jar item."},400);
+   }
+   let settlementId=existing.data?.id||null;
+   if(!settlementId){
+    const {data:created,error}=await db.from("fieldflow_staff_settlements").insert({settlement_ref:ref,staff_user_id:staffId,cash_expected:cashExpected,cash_received:cashReceived,filled_returned:filledReturned,empty_returned:emptyReturned,wallet_due_before:walletDue,wallet_paid:walletPaid,note,status:"processing",settled_by:actor.id}).select("id").single();
+    if(error)throw error;settlementId=created.id;
+   }else{
+    const {error}=await db.from("fieldflow_staff_settlements").update({cash_expected:cashExpected,cash_received:cashReceived,filled_returned:filledReturned,empty_returned:emptyReturned,wallet_due_before:walletDue,wallet_paid:walletPaid,note,status:"processing",settled_by:actor.id}).eq("id",settlementId);
+    if(error)throw error;
+   }
+   try{
+    if(filledReturned>0||emptyReturned>0){
+     const movementRef="EOD-"+ref;
+     const {data:oldMovement,error:oldError}=await db.from("fieldflow_inventory_movements").select("id,status,proposed_entries").eq("reference",movementRef).maybeSingle();
+     if(oldError)throw oldError;
+     if(!oldMovement){
+      const entries:any[]=[];
+      if(filledReturned>0){entries.push({item_id:itemId,condition:"filled",location_type:"staff",location_id:staffId,quantity_delta:-filledReturned},{item_id:itemId,condition:"filled",location_type:"depot",location_id:null,quantity_delta:filledReturned});}
+      if(emptyReturned>0){entries.push({item_id:itemId,condition:"empty",location_type:"staff",location_id:staffId,quantity_delta:-emptyReturned},{item_id:itemId,condition:"empty",location_type:"depot",location_id:null,quantity_delta:emptyReturned});}
+      const {data:movement,error}=await db.from("fieldflow_inventory_movements").insert({reference:movementRef,movement_type:"staff_transfer",status:"pending",staff_user_id:staffId,created_by:actor.id,note:"End-of-day jar return for "+staff.full_name,proposed_entries:entries,metadata:{settlement_ref:ref}}).select("id").single();
+      if(error)throw error;
+      const {error:postError}=await db.rpc("post_fieldflow_inventory_entries",{p_movement_id:movement.id,p_entries:entries});if(postError)throw postError;
+      await db.from("fieldflow_inventory_movements").update({verified_by:actor.id}).eq("id",movement.id);
+     }else if(oldMovement.status==="pending"){
+      const {error:postError}=await db.rpc("post_fieldflow_inventory_entries",{p_movement_id:oldMovement.id,p_entries:oldMovement.proposed_entries});if(postError)throw postError;
+     }
+    }
+    const recordPayment=async(purpose:string,amount:number,receipt:string,description:string)=>{
+     if(amount<=0)return;
+     let {data:payment,error}=await db.from("fieldflow_payments").select("*").eq("receipt_number",receipt).maybeSingle();
+     if(error)throw error;
+     if(!payment){const created=await db.from("fieldflow_payments").insert({receipt_number:receipt,purpose,party_type:"staff",staff_user_id:staffId,direction:purpose==="staff_deposit"?"in":"out",payment_mode:"cash",amount,description,collected_by:purpose==="staff_deposit"?actor.id:null,status:"pending"}).select("*").single();if(created.error)throw created.error;payment=created.data;}
+     if(payment.status==="pending")await postPayment(db,payment,actor.id);
+    };
+    await recordPayment("staff_deposit",cashReceived,"EODC-"+ref,"End-of-day cash handover from "+staff.full_name+" · "+ref);
+    await recordPayment("commission_paid",walletPaid,"EODW-"+ref,"Delivery incentive wallet payout to "+staff.full_name+" · "+ref);
+    const {error:finishError}=await db.from("fieldflow_staff_settlements").update({status:"settled",settled_at:new Date().toISOString()}).eq("id",settlementId);
+    if(finishError)throw finishError;
+    return json({ok:true,settlement_ref:ref,cash_received:cashReceived,wallet_paid:walletPaid,filled_returned:filledReturned,empty_returned:emptyReturned});
+   }catch(error){
+    await db.from("fieldflow_staff_settlements").update({status:"failed",note:(note?note+" | ":"")+"Processing error: "+(error instanceof Error?error.message:"Unknown error").slice(0,700)}).eq("id",settlementId);
+    throw error;
+   }
+  }
   if(action==="list-plant-batches"){
    if(role!=="admin")return json({error:"Only administrators can view plant batches"},403);
    const {data,error}=await db.from("fieldflow_plant_batches").select("id,batch_number,batch_date,quantity_filled,washed_filled,cap_sealed,label_applied,created_at,item:fieldflow_inventory_items(name,sku)").order("created_at",{ascending:false}).limit(100);
