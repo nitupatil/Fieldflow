@@ -358,8 +358,6 @@
         $('loginView').classList.add('hidden');
         $('recoveryView').classList.remove('active');
         $('newPasswordView').classList.add('active');
-      } else if (event === 'SIGNED_IN' && session && !window.location.search.includes('recovery=1')) {
-        setTimeout(() => routeAuthenticatedUser(session.user).catch((error) => showMessage('loginMessage', error.message, 'error')), 0);
       }
     });
 
