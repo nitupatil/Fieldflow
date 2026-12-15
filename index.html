@@ -344,7 +344,7 @@
       } catch (error) {
         showMessage('recoveryMessage', error.message || 'Could not send the reset email.', 'error');
       } finally {
-        setBusy(button, false, 'Send reset link');
+        setBusy(button, false, recoveryMode === 'setup' ? 'Send setup link' : 'Send reset link');
       }
     });
 
